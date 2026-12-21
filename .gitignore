@@ -11,4 +11,3 @@ secrets*
 
 # 키는 홈 폴더에만 둔다
 .earboda-key
-check-key.sh
