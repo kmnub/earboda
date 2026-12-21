@@ -1,6 +1,6 @@
 {
-  "name": "이어보기",
-  "short_name": "이어보기",
+  "name": "EARBODA",
+  "short_name": "EARBODA",
   "start_url": "index.html",
   "scope": "./",
   "display": "standalone",
