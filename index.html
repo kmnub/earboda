@@ -548,6 +548,7 @@
           <input id="smCode" type="password" autocomplete="off" placeholder="암호" style="margin-top:8px">
         </div>
         <input id="smKey" type="password" autocomplete="off" placeholder="Speechmatics API 키" hidden>
+        <button class="btn small" id="smJwt" style="margin-top:8px" hidden>이 키로 임시키가 나오는지 보기</button>
         <div class="pair" style="margin-top:8px">
           <button class="btn small" id="smSave">저장</button>
           <button class="btn small" id="smTest">연결 시험</button>
@@ -644,7 +645,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-15";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-16";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1923,6 +1924,7 @@
     });
     document.getElementById("srvBox").hidden = a !== "srv";
     document.getElementById("smKey").hidden = a === "srv";
+    document.getElementById("smJwt").hidden = a === "srv";
     document.getElementById("smUrl").value = smUrl();
     document.getElementById("smCode").value = smCode();
     document.getElementById("smKey").value = smKey();
@@ -1960,6 +1962,36 @@
     if (navigator.share) { navigator.share({ text: url }).then(ok).catch(function () {}); return; }
     if (navigator.clipboard) { navigator.clipboard.writeText(url).then(ok).catch(function () { cue.textContent = url; }); return; }
     cue.textContent = url;
+  });
+
+  /* 계정이 임시키를 내줄 수 있는지 앱에서 바로 가린다.
+     터미널로 확인하려 했으나 원격 환경이라 클립보드가 안 맞았다.
+     키는 이미 이 기기에 있으니 여기서 물어보는 편이 빠르다. */
+  document.getElementById("smJwt").addEventListener("click", function () {
+    var cue = document.getElementById("smCue");
+    saveAuth();
+    var k = smKey();
+    if (!k) { cue.textContent = "키를 먼저 넣어주세요."; return; }
+    cue.textContent = "물어보는 중…";
+    fetch("https://mp.speechmatics.com/v1/jwts?type=rt", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + k },
+      body: JSON.stringify({ ttl: 300 })
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = {}; try { j = JSON.parse(t); } catch (e) {}
+        if (r.ok && j.key_value) {
+          cue.textContent = "임시키가 나옵니다 (" + j.key_value.length + "자). 토큰 서버로 가면 됩니다.";
+        } else if (r.status === 401 || r.status === 403) {
+          cue.textContent = "이 계정은 임시키를 못 받습니다 (" + r.status + "). 다른 업체로 가야 합니다.";
+        } else {
+          cue.textContent = "응답 " + r.status + ": " + t.slice(0, 120);
+        }
+      });
+    }).catch(function () {
+      // 브라우저에서 막히는 것(CORS)과 계정 문제는 다르다
+      cue.textContent = "브라우저에서 물어볼 수 없습니다. 이 확인은 서버에서 해야 합니다.";
+    });
   });
 
   document.getElementById("smTest").addEventListener("click", function () {
