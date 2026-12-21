@@ -532,6 +532,11 @@
       <button class="btn small" id="panelAdd">＋ 사람 추가</button>
     </div>
     <div class="sec">
+      <h3>대화</h3>
+      <button class="btn small" id="wipeTalk">지금까지 대화 지우기</button>
+      <p class="hint" id="wipeTalkCue">사람과 목소리는 그대로 둡니다.</p>
+    </div>
+    <div class="sec">
       <h3>백업</h3>
       <div class="pair">
         <button class="btn small" id="expBtn">내보내기</button>
@@ -650,7 +655,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-25";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-27";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -679,6 +684,45 @@
     return base + " " + n;
   }
   function save() { try { localStorage.setItem("people", JSON.stringify(people)); } catch (e) {} }
+
+  /* 자막도 담아 둔다. 앱을 닫았다 열어도 아까 한 말이 그대로 있어야 한다.
+     말하는 중에는 글자가 쉴 새 없이 바뀌므로 잠잠해지면 한 번만 담는다. */
+  var talkTimer = null;
+  function saveTalk(now) {
+    clearTimeout(talkTimer);
+    if (!now) { talkTimer = setTimeout(function () { saveTalk(true); }, 1500); return; }
+    try {
+      localStorage.setItem("talk", JSON.stringify({
+        at: Date.now(), trimmed: trimmed,
+        e: entries.map(function (x) {
+          return { key: x.key, pid: x.pid, text: x.text, conf: x.conf, startedAt: x.startedAt };
+        })
+      }));
+    } catch (e) {}
+  }
+  function loadTalk() {
+    try {
+      var r = localStorage.getItem("talk"); if (!r) return;
+      var d = JSON.parse(r);
+      if (!d || !Array.isArray(d.e)) return;
+      entries = d.e.filter(function (x) {
+        return x && typeof x.text === "string" && x.pid && person(x.pid);
+      }).map(function (x) {
+        return { key: String(x.key || ("r" + (seq++))), pid: x.pid, text: x.text,
+                 conf: typeof x.conf === "number" ? x.conf : 1,
+                 startedAt: typeof x.startedAt === "number" && isFinite(x.startedAt) ? x.startedAt : 0,
+                 live: false };
+      });
+      trimmed = !!d.trimmed;
+      trimEntries();
+    } catch (e) { entries = []; }
+  }
+  function clearTalk() {
+    entries = []; trimmed = false; micEntry = null; micFixed = "";
+    smLast = {};
+    try { localStorage.removeItem("talk"); } catch (e) {}
+    render();
+  }
   /* 저장본은 깨질 수 있다. 백업 파일로도 들어오고, 옛 판이 남기도 한다.
      앱이 죽지 않는 것만으로는 부족하다 — 쓸 수 있는 꼴로 손봐서 쓴다. */
   function normalize() {
@@ -784,16 +828,20 @@
   // 읽은 데까지 따라간다. 타이머로 흉내 내지 않고 실제로 인식한 말과 맞춰본다.
   function normKo(t) { return (t || "").replace(/[\s.,!?~…·"'()]/g, ""); }
   function readSoFar(script, heard) {
-    var H = normKo(heard), words = script.split(" "), hi = 0, done = 0;
+    var H = normKo(heard), words = script.split(" "), hi = 0, done = 0, missed = 0;
     for (var w = 0; w < words.length; w++) {
-      var cs = normKo(words[w]), hit = 0;
+      var cs = normKo(words[w]), hit = 0, save = hi;
       for (var i = 0; i < cs.length; i++) {
         for (var j = hi; j < Math.min(hi + 4, H.length); j++) {
           if (H[j] === cs[i]) { hi = j + 1; hit++; break; }
         }
       }
       // 받아쓰기는 글자를 조금씩 틀린다. 6할 맞으면 그 낱말은 읽은 것으로 본다.
-      if (hit >= Math.ceil(cs.length * 0.6)) done = w + 1; else break;
+      if (hit >= Math.ceil(cs.length * 0.6)) { done = w + 1; missed = 0; continue; }
+      // 한 낱말을 못 알아들었다고 거기서 멈추면 끝까지 못 간다. 다음 낱말이
+      // 맞으면 이어 간다. 연달아 둘이 어긋나면 그때 멈춘다.
+      hi = save;
+      if (++missed > 1) break;
     }
     return done;
   }
@@ -804,8 +852,15 @@
      Speechmatics 가 get_speakers 로 내주는 짧은 문자열이고, 다음 세션에
      speakers 로 돌려주면 그 사람 말에 이름이 붙어서 온다.
      40초짜리 음성을 들고 있을 이유가 없다. */
+  // 자유 발화는 길어진다. 화면에는 끝자락만 보여준다.
+  function tail(t) {
+    t = (t || "").trim();
+    return t.length > 60 ? "…" + t.slice(-60) : t;
+  }
+
   function recordVoice(p, ui) {
     var WORDS = PHRASE.split(" ");
+    var heardFinal = "", readMax = 0;
     if (!smReady()) {
       ui.phase(1, WORDS, 0, "");
       ui.cue("아직 화자 구분이 연결되지 않아 목소리를 기억할 수 없습니다.");
@@ -928,12 +983,21 @@
               if (m.message === "AddTranscript") got[alt.speaker || "S1"] = (got[alt.speaker || "S1"] || 0) + 1;
               txt += (r.type === "punctuation" ? "" : " ") + alt.content;
             });
+            /* AddTranscript 는 새로 확정된 말만 보낸다. 받을 때마다 그것만
+               가지고 맞추면 두 낱말쯤 가다 멈춘다 — 셋째 낱말부터는 문장
+               첫머리와 맞지 않기 때문이다. 확정된 말을 쌓고, 아직 확정되지
+               않은 조각은 그 뒤에 붙여서 본다. */
+            if (m.message === "AddTranscript") heardFinal += txt;
+            var heard = heardFinal + (m.message === "AddPartialTranscript" ? txt : "");
+
             if (phase === 1) {
-              var n2 = readSoFar(PHRASE, txt);
-              ui.phase(1, WORDS, n2, "");
-              if (n2 >= WORDS.length) { phase = 2; ui.cue("이제 편하게 이야기해 주세요"); }
+              // 조각은 뒤집히기도 한다. 한 번 읽은 데서 뒤로 가지는 않는다.
+              var n2 = readSoFar(PHRASE, heard);
+              if (n2 > readMax) readMax = n2;
+              ui.phase(1, WORDS, readMax, "");
+              if (readMax >= WORDS.length) { phase = 2; ui.cue("이제 편하게 이야기해 주세요"); }
             } else {
-              ui.phase(2, WORDS, WORDS.length, txt.trim());
+              ui.phase(2, WORDS, WORDS.length, tail(heard));
             }
           }
         };
@@ -998,6 +1062,7 @@
   var panel = document.getElementById("panel");
 
   function render() {
+    saveTalk();
     var atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
     feed.textContent = "";
 
@@ -1344,7 +1409,7 @@
           micEntry = {
             key: "m" + (seq++), pid: micPid, text: "",
             conf: 1,                     // 자리가 하나뿐이라 누가 말했는지 헷갈릴 일이 없다
-            startedAt: now - micStart, live: true
+            startedAt: now, live: true
           };
           entries.push(micEntry);
           micFixed = ""; micOpen = now;
@@ -1396,12 +1461,15 @@
     keepAwake(false);
     entries.forEach(function (e) { e.live = false; });
     render();
+    saveTalk(true);
   }
 
   function startMic() {
     if (listening) return;
     stopAll();
-    entries = []; micStart = Date.now(); trimmed = false;
+    // 잠깐 멈추는 것은 대화가 끝난 것이 아니다. 밥 먹다 쉬었다 이어 말한다.
+    // 여기서 자막을 지우면 방금 한 말을 다시 볼 수 없다.
+    micStart = Date.now();
     micEntry = null; micFixed = ""; micTouch = 0; micOpen = 0;
     srFired = false; failStreak = 0; wantMic = true;
     keepAwake(true);
@@ -1535,7 +1603,7 @@
     var e = smLast[pid];
     if (!e || !entries.length || entries.indexOf(e.entry) < 0 ||
         now - e.touch > MERGE_MS || now - e.open > BUBBLE_MS || e.entry.text.length > BUBBLE_CH) {
-      var en = { key: "s" + (smSeq++), pid: pid, text: "", conf: 1, startedAt: now - micStart, live: true };
+      var en = { key: "s" + (smSeq++), pid: pid, text: "", conf: 1, startedAt: now, live: true };
       entries.push(en);
       e = smLast[pid] = { entry: en, fixed: "", open: now, touch: now };
       trimEntries();
@@ -2194,6 +2262,8 @@
 
   document.getElementById("redoSetup").addEventListener("click", function () {
     try { localStorage.removeItem("setupDone"); } catch (e) {}
+    if (listening) stopMic();
+    clearTalk();                      // 처음부터 다시라면 지난 자막도 끝난 것이다
     szIndex = 1; paintSize(); drawSetupPeople(); nav = []; showStep(1);
     panel.hidden = true;
     document.getElementById("app").hidden = true;
@@ -2228,7 +2298,26 @@
   if (done) document.getElementById("app").hidden = false;
   else { document.getElementById("setup").hidden = false; drawSetupPeople(); }
 
+  loadTalk();                       // 앱을 닫았다 열어도 아까 한 말이 그대로
   drawChips(); drawRoster(); render();
+
+  /* 앱이 뒤로 가거나 닫힐 때는 미룰 틈이 없다. 그 자리에서 담는다. */
+  window.addEventListener("pagehide", function () { saveTalk(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") saveTalk(true);
+  });
+
+  document.getElementById("wipeTalk").addEventListener("click", function () {
+    var cue = document.getElementById("wipeTalkCue");
+    if (this.dataset.sure !== "1") {
+      this.dataset.sure = "1"; this.textContent = "정말 지울까요? 한 번 더";
+      cue.textContent = "사람과 목소리는 지워지지 않습니다.";
+      return;
+    }
+    this.dataset.sure = ""; this.textContent = "지금까지 대화 지우기";
+    clearTalk();
+    cue.textContent = "지웠습니다.";
+  });
 
   // 지원하는 기기에서는 진짜로 잠근다. iOS 는 받아주지 않아 덮는 화면으로 대신한다.
   try {
