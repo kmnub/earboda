@@ -311,6 +311,7 @@
   .sizer button:nth-of-type(1) { font-size: 14px; }
   .sizer button:nth-of-type(2) { font-size: 16px; }
   .sizer button:nth-of-type(3) { font-size: 20px; }
+  .hint { font-size: 12px; line-height: 1.6; color: var(--ink-3); word-break: keep-all; }
   .checks { display: grid; gap: 1px; background: var(--rule-soft); border-radius: var(--r-box); overflow: hidden; }
   .check { display: flex; align-items: center; gap: 8px; background: var(--paper-2); padding: 12px 12px; font-size: 14px; }
   .check svg { width: 16px; height: 16px; flex: 0 0 auto; }
@@ -470,6 +471,16 @@
       <button class="btn small" id="panelAdd">＋ 사람 추가</button>
     </div>
     <div class="sec">
+      <h3>백업</h3>
+      <div class="pair">
+        <button class="btn small" id="expBtn">내보내기</button>
+        <button class="btn small" id="impBtn">불러오기</button>
+      </div>
+      <input type="file" id="impFile" accept="application/json,.json" hidden>
+      <p class="hint" id="backupCue">기기를 바꾸거나 저장소가 지워져도 되살릴 수 있습니다.</p>
+    </div>
+
+    <div class="sec">
       <h3>예시 보기</h3>
       <button class="btn small" id="playEveryday">여러 명이 섞여 말할 때</button>
       <button class="btn small" id="playHoliday">모르는 목소리가 들어올 때</button>
@@ -607,6 +618,70 @@
 
   /* ── 목소리 녹음 — 한 군데서만 구현해 두 화면이 같이 쓴다 ─────────── */
 
+  /* ── 목소리 보관 — 실제 소리를 IndexedDB 에 둔다 ────────────────────
+     localStorage 에는 이름·색만, 소리는 용량이 커서 여기 따로 담는다. */
+  var DBC = null;
+  function db() {
+    return new Promise(function (res, rej) {
+      if (DBC) return res(DBC);
+      if (!window.indexedDB) return rej(new Error("no-idb"));
+      var r = indexedDB.open("earboda", 2);
+      r.onupgradeneeded = function () {
+        var d = r.result;
+        if (!d.objectStoreNames.contains("voices")) d.createObjectStore("voices");
+      };
+      r.onsuccess = function () {
+        var d = r.result;
+        // 다른 경로로 스토어 없는 DB 가 만들어졌을 수 있다. 그러면 올려서 다시 만든다.
+        if (!d.objectStoreNames.contains("voices")) {
+          var v = d.version + 1; d.close();
+          var r2 = indexedDB.open("earboda", v);
+          r2.onupgradeneeded = function () {
+            var d2 = r2.result;
+            if (!d2.objectStoreNames.contains("voices")) d2.createObjectStore("voices");
+          };
+          r2.onsuccess = function () { DBC = r2.result; res(DBC); };
+          r2.onerror = function () { rej(r2.error); };
+          return;
+        }
+        DBC = d; res(d);
+      };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function dbPut(id, val) {
+    return db().then(function (d) { return new Promise(function (res, rej) {
+      var t = d.transaction("voices", "readwrite").objectStore("voices").put(val, id);
+      t.onsuccess = function () { res(); }; t.onerror = function () { rej(t.error); };
+    }); });
+  }
+  function dbGet(id) {
+    return db().then(function (d) { return new Promise(function (res, rej) {
+      var t = d.transaction("voices", "readonly").objectStore("voices").get(id);
+      t.onsuccess = function () { res(t.result || null); }; t.onerror = function () { rej(t.error); };
+    }); });
+  }
+  function dbDel(id) {
+    return db().then(function (d) { return new Promise(function (res) {
+      var t = d.transaction("voices", "readwrite").objectStore("voices").delete(id);
+      t.onsuccess = t.onerror = function () { res(); };
+    }); }).catch(function () {});
+  }
+  // 브라우저가 저장소를 함부로 지우지 않게 요청해 둔다 (받아줄지는 브라우저가 정한다)
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+  function recMime() {
+    var want = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+    if (!window.MediaRecorder) return "";
+    for (var i = 0; i < want.length; i++) if (MediaRecorder.isTypeSupported(want[i])) return want[i];
+    return "";
+  }
+  function kb(n) { return n < 1024 ? n + "B" : Math.round(n / 1024) + "KB"; }
+  function dayLabel(ts) {
+    var d = new Date(ts);
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일";
+  }
+
   // 읽은 데까지 따라간다. 타이머로 흉내 내지 않고 실제로 인식한 말과 맞춰본다.
   function normKo(t) { return (t || "").replace(/[\s.,!?~…·"'()]/g, ""); }
   function readSoFar(script, heard) {
@@ -628,77 +703,116 @@
 
   function recordVoice(p, ui) {
     var WORDS = PHRASE.split(" ");
-    var phase = 1, t0 = Date.now(), srec = null, tick = null, alive = true;
-    var heard = "", free = "";
+    var phase = 1, t0 = Date.now(), t00 = Date.now();
+    var srec = null, tick = null, alive = true, mr = null, stream = null, chunks = [];
+    var mime = recMime();
 
-    function stop(ok) {
-      alive = false;
-      if (tick) clearInterval(tick);
-      if (srec) { try { srec.onend = null; srec.stop(); } catch (e) {} }
-      if (ok) { p.enrolled = true; save(); }
-      ui.done(!!ok);
+    function cleanup() {
+      if (tick) { clearInterval(tick); tick = null; }
+      if (srec) { try { srec.onend = null; srec.stop(); } catch (e) {} srec = null; }
+      if (mr && mr.state !== "inactive") { try { mr.stop(); } catch (e) {} }
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     }
+    function fail(msg) { alive = false; cleanup(); ui.cue(msg); ui.done(false); }
     function dead() { return !alive || (ui.cancelled && ui.cancelled()); }
 
-    if (!SRX) {   // 인식이 없으면 따라가기는 못 하고 시간만 센다
-      ui.phase(1, WORDS, 0, "");
-      ui.cue("위 문장을 읽어주세요");
-      tick = setInterval(function () {
-        if (dead()) { stop(false); return; }
-        var sec = (Date.now() - t0) / 1000;
-        ui.meter(Math.min(100, sec * 2.5));
-        if (sec >= 40) stop(true);
-      }, 250);
-      return;
+    function finish() {
+      if (!alive) return;
+      alive = false;
+      var secs = Math.round((Date.now() - t00) / 1000);
+      if (tick) { clearInterval(tick); tick = null; }
+      if (srec) { try { srec.onend = null; srec.stop(); } catch (e) {} srec = null; }
+      if (!mr || mr.state === "inactive") { cleanup(); ui.cue("녹음을 마쳤습니다"); ui.done(true); return; }
+      mr.onstop = function () {
+        var blob = new Blob(chunks, { type: mime || "audio/webm" });
+        if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+        dbPut(p.id, { blob: blob, type: blob.type, sec: secs, at: Date.now() }).then(function () {
+          p.enrolled = true; p.voiceSec = secs; p.voiceSize = blob.size; p.voiceAt = Date.now();
+          save();
+          ui.cue("목소리를 저장했습니다 · " + secs + "초 " + kb(blob.size));
+          ui.done(true);
+        }).catch(function () {
+          // 소리는 못 담았어도 등록 자체는 남긴다
+          p.enrolled = true; p.voiceSec = secs; p.voiceAt = Date.now(); save();
+          ui.cue("저장 공간이 부족합니다 — 등록만 되었습니다");
+          ui.done(true);
+        });
+      };
+      try { mr.stop(); } catch (e) { cleanup(); ui.done(true); }
     }
 
-    function listen() {
-      srec = new SRX();
-      srec.lang = "ko-KR";
-      srec.continuous = !IS_IOS;
-      srec.interimResults = true;
-      srec.onresult = function (ev) {
-        var txt = "";
-        for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
-        if (phase === 1) {
-          heard = txt;
-          var n = readSoFar(PHRASE, heard);
-          ui.phase(1, WORDS, n, "");
-          if (n >= WORDS.length) {          // 다 읽으면 바로 다음으로
-            phase = 2; t0 = Date.now(); free = "";
-            ui.cue("이제 편하게 이야기해 주세요");
+    // 따라 읽기는 음성 인식이 있어야 한다. 다만 녹음이 먼저다 —
+    // 둘이 마이크를 함께 못 쓰는 기기면 인식을 접고 녹음을 지킨다.
+    function tryFollow(track) {
+      var SRX = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SRX) return;
+      var started = Date.now();
+      var guard = setInterval(function () {
+        if (!alive) { clearInterval(guard); return; }
+        if (track.readyState === "ended" || track.muted) {
+          clearInterval(guard);
+          if (srec) { try { srec.onend = null; srec.stop(); } catch (e) {} srec = null; }
+        }
+        if (Date.now() - started > 3000) clearInterval(guard);
+      }, 300);
+
+      function listen() {
+        srec = new SRX();
+        srec.lang = "ko-KR"; srec.continuous = !IS_IOS; srec.interimResults = true;
+        srec.onresult = function (ev) {
+          var txt = "";
+          for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+          if (phase === 1) {
+            var n = readSoFar(PHRASE, txt);
+            ui.phase(1, WORDS, n, "");
+            if (n >= WORDS.length) { phase = 2; t0 = Date.now(); ui.cue("이제 편하게 이야기해 주세요"); }
+          } else {
+            ui.phase(2, WORDS, WORDS.length, txt);
           }
-        } else {
-          free = txt;
-          ui.phase(2, WORDS, WORDS.length, free);
-        }
-      };
-      srec.onerror = function (ev) {
-        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-          ui.cue("마이크 권한이 필요합니다"); stop(false);
-        }
-      };
-      srec.onend = function () { if (!dead()) { try { listen(); } catch (e) {} } };
-      try { srec.start(); } catch (e) { ui.cue("마이크를 열 수 없습니다"); stop(false); }
+        };
+        srec.onerror = function () {};
+        srec.onend = function () { if (alive) { try { listen(); } catch (e) {} } };
+        try { srec.start(); } catch (e) { srec = null; }
+      }
+      listen();
     }
 
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      fail("이 브라우저에서는 녹음할 수 없습니다"); return;
+    }
     ui.phase(1, WORDS, 0, "");
-    ui.cue("위 문장을 소리 내어 읽어주세요");
+    ui.cue("마이크를 허용해 주세요");
     ui.meter(0);
-    listen();
 
-    tick = setInterval(function () {
-      if (dead()) { stop(false); return; }
-      var sec = (Date.now() - t0) / 1000;
-      if (phase === 1) {
-        ui.meter(Math.min(50, sec * 2));
-        if (sec >= 30) { phase = 2; t0 = Date.now(); ui.cue("이제 편하게 이야기해 주세요"); }
-      } else {
-        ui.meter(50 + Math.min(50, sec * 2.5));
-        ui.cue("편하게 이야기해 주세요 · " + Math.max(0, Math.ceil(20 - sec)));
-        if (sec >= 20) stop(true);
-      }
-    }, 200);
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+      if (dead()) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = st;
+      try {
+        var opt = { audioBitsPerSecond: 32000 };
+        if (mime) opt.mimeType = mime;
+        try { mr = new MediaRecorder(st, opt); }
+        catch (e2) { mr = mime ? new MediaRecorder(st, { mimeType: mime }) : new MediaRecorder(st); }
+        mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        mr.start();
+      } catch (e) { mr = null; }   // 녹음이 안 되는 기기면 안내만 하고 진행한다
+
+      t0 = t00 = Date.now();
+      ui.cue("위 문장을 소리 내어 읽어주세요");
+      tryFollow(st.getAudioTracks()[0]);
+
+      tick = setInterval(function () {
+        if (dead()) { alive = false; cleanup(); ui.done(false); return; }
+        var sec = (Date.now() - t0) / 1000;
+        if (phase === 1) {
+          ui.meter(Math.min(50, sec * 2.5));
+          if (sec >= 20) { phase = 2; t0 = Date.now(); ui.cue("이제 편하게 이야기해 주세요"); }
+        } else {
+          ui.meter(50 + Math.min(50, sec * 3.4));
+          ui.cue("편하게 이야기해 주세요 · " + Math.max(0, Math.ceil(15 - sec)));
+          if (sec >= 15) finish();
+        }
+      }, 200);
+    }).catch(function () { fail("마이크 권한이 필요합니다"); });
   }
 
   function paintScript(scriptId, heardId, phase, words, read, free) {
@@ -955,6 +1069,7 @@
   });
   document.getElementById("sheetDel").addEventListener("click", function () {
     if (!current) return;
+    dbDel(current.id);
     people = people.filter(function (p) { return p.id !== current.id; });
     entries = entries.filter(function (e) { return e.pid !== current.id; });
     save(); drawChips(); render(); closeSheet();
@@ -1174,7 +1289,10 @@
       nm.className = "nm"; nm.textContent = p.name;
       var meta = document.createElement("span");
       meta.className = "meta" + (p.enrolled ? " ok" : "");
-      meta.textContent = (p.enrolled ? "목소리 있음" : "목소리 없음") + (p.inRoom ? " · 대화 중" : "");
+      meta.textContent = p.enrolled
+        ? (p.voiceSec ? p.voiceSec + "초" : "등록됨") + (p.voiceSize ? " · " + kb(p.voiceSize) : "") +
+          (p.voiceAt ? " · " + dayLabel(p.voiceAt) : "")
+        : "목소리 없음";
       row.appendChild(nm); row.appendChild(meta);
       row.addEventListener("click", function () { panel.hidden = true; openPerson(p, true); });
       el.appendChild(row);
@@ -1182,6 +1300,85 @@
   }
   document.getElementById("panelAdd").addEventListener("click", function () {
     var p = addPerson(); panel.hidden = true; drawChips(); drawRoster(); openPerson(p, true);
+  });
+
+  /* ── 백업 — 사파리가 7일 만에 저장소를 지워도 되살릴 수 있게 ────── */
+
+  function blobToB64(b) {
+    return new Promise(function (res) {
+      var r = new FileReader();
+      r.onloadend = function () { res(String(r.result).split(",")[1] || ""); };
+      r.readAsDataURL(b);
+    });
+  }
+  function b64ToBlob(b64, type) {
+    var bin = atob(b64), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: type || "audio/webm" });
+  }
+  function cue(t) { document.getElementById("backupCue").textContent = t; }
+
+  document.getElementById("expBtn").addEventListener("click", function () {
+    cue("모으는 중…");
+    var out = { app: "earboda", v: 1, at: Date.now(), people: people, voices: {} };
+    var jobs = people.filter(function (p) { return p.enrolled; }).map(function (p) {
+      return dbGet(p.id).then(function (rec) {
+        if (rec && rec.blob) return blobToB64(rec.blob).then(function (b64) {
+          out.voices[p.id] = { b64: b64, type: rec.type, sec: rec.sec, at: rec.at };
+        });
+      }).catch(function () {});
+    });
+    Promise.all(jobs).then(function () {
+      var json = JSON.stringify(out);
+      var name = "earboda-" + new Date().toISOString().slice(0, 10) + ".json";
+      var file = new File([json], name, { type: "application/json" });
+      // 아이폰은 공유 시트로 '파일에 저장' 이 자연스럽다
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: "EARBODA 백업" })
+          .then(function () { cue("내보냈습니다 · " + kb(json.length)); })
+          .catch(function () { cue("내보내기를 취소했습니다"); });
+        return;
+      }
+      var url = URL.createObjectURL(file);
+      var a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+      cue("내보냈습니다 · " + kb(json.length));
+    });
+  });
+
+  document.getElementById("impBtn").addEventListener("click", function () {
+    document.getElementById("impFile").click();
+  });
+  document.getElementById("impFile").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!file) return;
+    cue("읽는 중…");
+    var r = new FileReader();
+    r.onload = function () {
+      var data;
+      try { data = JSON.parse(String(r.result)); } catch (e) { cue("읽을 수 없는 파일입니다"); return; }
+      if (!data || data.app !== "earboda" || !data.people) { cue("EARBODA 백업 파일이 아닙니다"); return; }
+      people = data.people;
+      pidSeq = 0;
+      people.forEach(function (x) {
+        if (x.inRoom === undefined) x.inRoom = true;
+        var n = parseInt(String(x.id).replace(/\D/g, ""), 10);
+        if (n >= pidSeq) pidSeq = n + 1;
+      });
+      save();
+      var vs = data.voices || {};
+      var jobs = Object.keys(vs).map(function (id) {
+        var v = vs[id];
+        return dbPut(id, { blob: b64ToBlob(v.b64, v.type), type: v.type, sec: v.sec, at: v.at }).catch(function () {});
+      });
+      Promise.all(jobs).then(function () {
+        drawChips(); drawRoster(); render();
+        cue("불러왔습니다 · 사람 " + people.length + "명, 목소리 " + Object.keys(vs).length + "개");
+      });
+    };
+    r.readAsText(file);
   });
 
   var OK = '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -1339,6 +1536,7 @@
       x.className = "x"; x.textContent = "✕";
       x.setAttribute("aria-label", p.name + " 지우기");
       x.addEventListener("click", function () {
+        dbDel(p.id);
         people = people.filter(function (q) { return q.id !== p.id; });
         save(); drawSetupPeople();
       });
