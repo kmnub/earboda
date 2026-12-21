@@ -657,7 +657,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-31";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-35";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -876,7 +876,7 @@
   function recordVoice(p, ui) {
     if (enrolling) { try { enrolling(); } catch (e) {} }
     var WORDS = PHRASE.split(" ");
-    var heardFinal = "", readMax = 0;
+    var heardBy = {}, readMax = 0;     // 사람별로 쌓은 말
     if (!smReady()) {
       ui.early(false);
       ui.phase(1, WORDS, 0, "");
@@ -886,7 +886,9 @@
     }
 
     var ws = null, ctx = null, node = null, src = null, stream = null;
-    var alive = true, started = false, tick = null, t0 = 0, phase = 1, got = {};
+    var alive = true, started = false, tick = null, t0 = 0, phase = 1;
+    var got = {};      // 문장을 밀고 나간 공로 (이걸로 누구를 저장할지 고른다)
+    var seen = {};     // 그냥 들린 말 (소리가 들어오긴 했는지 보는 용도)
     var asked = false;
     enrolling = cleanup;
 
@@ -918,21 +920,34 @@
     function fail(msg) { if (!alive) return; cleanup(); ui.early(false); ui.cue(msg); ui.done(false); }
     function dead() { return !alive || (ui.cancelled && ui.cancelled()); }
 
-    // 가장 많이 말한 화자가 이 사람이다 — 혼자 읽는 동안이므로
+    /* 문장을 읽은 사람을 고른다. 옆에서 떠든 사람이 말을 더 많이 했을 수
+       있으므로, 많이 말한 사람이 아니라 문장을 밀고 나간 사람을 고른다. */
     function finish(res) {
       if (!alive) return;
-      var best = null, bestN = -1;
-      (res || []).forEach(function (sp) {
-        var n = (got[sp.label] || 0);
+      var list = (res || []).filter(function (sp) {
+        return sp && sp.speaker_identifiers && sp.speaker_identifiers.length;
+      });
+      var best = null, bestN = 0;
+      list.forEach(function (sp) {
+        var n = got[sp.label] || 0;
         if (n > bestN) { bestN = n; best = sp; }
       });
+      /* 문장을 얼마간은 읽어야 저장한다. 안 읽었는데 저장하면 옆사람
+         목소리가 이 사람으로 들어앉아, 앞으로 내내 엉뚱한 이름이 붙는다.
+         다시 하는 번거로움보다 그쪽이 훨씬 나쁘다. */
+      if (bestN < Math.ceil(WORDS.length / 3)) best = null;
       cleanup();
       ui.early(false);
-      if (!best || !best.speaker_identifiers || !best.speaker_identifiers.length) {
-        // 들린 말이 아예 없었는지, 들렸는데도 못 가렸는지는 다른 이야기다.
-        ui.cue(Object.keys(got).length
-          ? "목소리를 가리기에 말이 짧았습니다. 다시 눌러 조금 더 길게 말씀해 주세요."
-          : "소리가 들어오지 않았습니다. 마이크가 막혀 있는지 보고 다시 눌러주세요.");
+      if (!best) {
+        // 무엇이 모자랐는지에 따라 할 일이 다르다.
+        ui.cue(!Object.keys(seen).length
+          ? "소리가 들어오지 않았습니다. 마이크가 막혀 있는지 보고 다시 눌러주세요."
+          : !readMax
+            ? "문장이 들리지 않았습니다. 다시 눌러 또박또박 읽어주세요."
+            : Object.keys(seen).length > 1
+              // 옆에서 누가 말했을 때만 조용히 하라고 해야 한다.
+              ? "옆에서 다른 소리가 섞였습니다. 조용할 때 문장을 끝까지 읽어주세요."
+              : "문장을 끝까지 읽어주세요. 다시 눌러 처음부터 읽으시면 됩니다.");
         ui.done(false); return;
       }
       p.spk = best.speaker_identifiers.slice(0, 3);
@@ -1016,24 +1031,36 @@
           if (m.message === "SpeakersResult") { finish(m.speakers); return; }
 
           if (m.message === "AddTranscript" || m.message === "AddPartialTranscript") {
-            // 인식된 글로 따라 읽기를 맞춘다 — 마이크를 둘이 다툴 일이 없다
-            var txt = "";
+            /* 옆에서 떠들 수 있다. 모두의 말을 한 덩어리로 쌓으면 옆사람
+               말이 문장 첫머리를 가려 따라 읽기가 아예 안 맞는다.
+               사람별로 따로 쌓아, 각자 제 말만 가지고 문장과 맞춘다.
+               딴 이야기는 문장과 맞지 않으니 저절로 걸러진다. */
+            var fresh = {};
             (m.results || []).forEach(function (r) {
               var alt = (r.alternatives || [])[0]; if (!alt) return;
-              if (m.message === "AddTranscript") got[alt.speaker || "S1"] = (got[alt.speaker || "S1"] || 0) + 1;
-              txt += (r.type === "punctuation" ? "" : " ") + alt.content;
+              var sp = alt.speaker || "S1";
+              var w = (r.type === "punctuation" ? "" : " ") + alt.content;
+              if (m.message === "AddTranscript") {
+                seen[sp] = (seen[sp] || 0) + 1;
+                heardBy[sp] = (heardBy[sp] || "") + w;
+              } else {
+                fresh[sp] = (fresh[sp] || "") + w;        // 아직 확정 전인 조각
+              }
             });
-            /* AddTranscript 는 새로 확정된 말만 보낸다. 받을 때마다 그것만
-               가지고 맞추면 두 낱말쯤 가다 멈춘다 — 셋째 낱말부터는 문장
-               첫머리와 맞지 않기 때문이다. 확정된 말을 쌓고, 아직 확정되지
-               않은 조각은 그 뒤에 붙여서 본다. */
-            if (m.message === "AddTranscript") heardFinal += txt;
-            var heard = heardFinal + (m.message === "AddPartialTranscript" ? txt : "");
 
             if (phase === 1) {
-              // 조각은 뒤집히기도 한다. 한 번 읽은 데서 뒤로 가지는 않는다.
-              var n2 = readSoFar(PHRASE, heard);
-              if (n2 > readMax) readMax = n2;
+              var keys = {};
+              Object.keys(heardBy).forEach(function (k) { keys[k] = 1; });
+              Object.keys(fresh).forEach(function (k) { keys[k] = 1; });
+              Object.keys(keys).forEach(function (sp) {
+                var mine = (heardBy[sp] || "") + (fresh[sp] || "");
+                var n = readSoFar(PHRASE, mine);
+                // 조각은 뒤집히기도 한다. 한 번 읽은 데서 뒤로 가지 않는다.
+                if (n > (got[sp] || 0)) got[sp] = n;
+              });
+              var lead = 0;
+              Object.keys(got).forEach(function (sp) { if (got[sp] > lead) lead = got[sp]; });
+              if (lead > readMax) readMax = lead;
               ui.phase(1, WORDS, readMax, "");
               if (readMax >= WORDS.length) {
                 // 다 읽었으면 거기서 끝낸다. 남은 초를 세며 기다리게 하면
@@ -1043,7 +1070,9 @@
                 wrapUp();
               }
             } else {
-              ui.phase(2, WORDS, WORDS.length, tail(heard));
+              var all = "";
+              Object.keys(heardBy).forEach(function (k) { all += heardBy[k]; });
+              ui.phase(2, WORDS, WORDS.length, tail(all));
             }
           }
         };
