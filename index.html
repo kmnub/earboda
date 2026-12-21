@@ -151,6 +151,11 @@
   .rec .meter { height: 8px; border-radius: 4px; background: var(--paper-sunk); overflow: hidden; }
   .rec .meter > i { display: block; height: 100%; width: 0%; background: var(--c, var(--t1)); }
   .rec .cue { font-size: 15px; font-weight: 600; color: var(--c, var(--t1)); text-align: center; }
+  /* 읽은 데까지 또렷해진다 — 어디까지 읽었는지 글 자체가 알려준다 */
+  .rec .script .w { color: var(--ink-3); transition: color .12s linear; }
+  .rec .script .w.read { color: var(--ink); font-weight: 600; }
+  .rec .heard { font-size: 16px; line-height: 1.6; color: var(--ink-2); min-height: 48px; word-break: keep-all; }
+  .rec .heard:empty::before { content: "무슨 말이든 괜찮습니다"; color: var(--ink-3); }
 
   /* ── 사람 줄 ───────────────────────────────────────────────────────── */
   .plist { display: grid; gap: 8px; }
@@ -374,6 +379,7 @@
       <p class="sub">내가 한 말도 자막에 나옵니다. 목소리를 기억해 두어야 구분됩니다.</p>
       <div class="rec" style="--c:var(--t1)">
         <div class="script" id="meScript"></div>
+        <div class="heard" id="meHeard" hidden></div>
         <div class="meter"><i id="meMeter"></i></div>
         <div class="cue" id="meCue"></div>
       </div>
@@ -495,6 +501,7 @@
     <button class="btn small" id="recBtn">목소리 녹음</button>
     <div class="rec" id="guide" hidden>
       <div class="script" id="guideScript"></div>
+      <div class="heard" id="guideHeard" hidden></div>
       <div class="meter"><i id="guideMeter"></i></div>
       <div class="cue" id="guideCue"></div>
     </div>
@@ -600,31 +607,120 @@
 
   /* ── 목소리 녹음 — 한 군데서만 구현해 두 화면이 같이 쓴다 ─────────── */
 
-  function recordVoice(p, ui) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      ui.cue("이 브라우저에서는 녹음할 수 없습니다"); ui.done(false); return;
-    }
-    ui.cue("허용을 눌러주세요");
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-      var t0 = Date.now();
-      var tick = setInterval(function () {
-        if (ui.cancelled && ui.cancelled()) {
-          clearInterval(tick); stream.getTracks().forEach(function (t) { t.stop(); }); return;
+  // 읽은 데까지 따라간다. 타이머로 흉내 내지 않고 실제로 인식한 말과 맞춰본다.
+  function normKo(t) { return (t || "").replace(/[\s.,!?~…·"'()]/g, ""); }
+  function readSoFar(script, heard) {
+    var H = normKo(heard), words = script.split(" "), hi = 0, done = 0;
+    for (var w = 0; w < words.length; w++) {
+      var cs = normKo(words[w]), hit = 0;
+      for (var i = 0; i < cs.length; i++) {
+        for (var j = hi; j < Math.min(hi + 4, H.length); j++) {
+          if (H[j] === cs[i]) { hi = j + 1; hit++; break; }
         }
-        var s = (Date.now() - t0) / 1000;
-        ui.meter(Math.min(100, s * 2.5));
-        // 글 읽는 말투와 대화 말투가 달라 둘 다 받아야 실제 대화에서 맞는다
-        ui.cue(s < 20 ? "위 문장을 읽어주세요 · " + Math.max(0, Math.ceil(20 - s))
-                      : "이제 편하게 이야기해 주세요 · " + Math.max(0, Math.ceil(40 - s)));
-        if (s < 40) return;
-        clearInterval(tick);
-        stream.getTracks().forEach(function (t) { t.stop(); });
-        p.enrolled = true; save();
-        ui.cue("녹음을 마쳤습니다"); ui.done(true);
+      }
+      // 받아쓰기는 글자를 조금씩 틀린다. 6할 맞으면 그 낱말은 읽은 것으로 본다.
+      if (hit >= Math.ceil(cs.length * 0.6)) done = w + 1; else break;
+    }
+    return done;
+  }
+
+  var SRX = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function recordVoice(p, ui) {
+    var WORDS = PHRASE.split(" ");
+    var phase = 1, t0 = Date.now(), srec = null, tick = null, alive = true;
+    var heard = "", free = "";
+
+    function stop(ok) {
+      alive = false;
+      if (tick) clearInterval(tick);
+      if (srec) { try { srec.onend = null; srec.stop(); } catch (e) {} }
+      if (ok) { p.enrolled = true; save(); }
+      ui.done(!!ok);
+    }
+    function dead() { return !alive || (ui.cancelled && ui.cancelled()); }
+
+    if (!SRX) {   // 인식이 없으면 따라가기는 못 하고 시간만 센다
+      ui.phase(1, WORDS, 0, "");
+      ui.cue("위 문장을 읽어주세요");
+      tick = setInterval(function () {
+        if (dead()) { stop(false); return; }
+        var sec = (Date.now() - t0) / 1000;
+        ui.meter(Math.min(100, sec * 2.5));
+        if (sec >= 40) stop(true);
       }, 250);
-    }).catch(function () {
-      ui.cue("마이크 권한이 필요합니다"); ui.done(false);
-    });
+      return;
+    }
+
+    function listen() {
+      srec = new SRX();
+      srec.lang = "ko-KR";
+      srec.continuous = !IS_IOS;
+      srec.interimResults = true;
+      srec.onresult = function (ev) {
+        var txt = "";
+        for (var i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
+        if (phase === 1) {
+          heard = txt;
+          var n = readSoFar(PHRASE, heard);
+          ui.phase(1, WORDS, n, "");
+          if (n >= WORDS.length) {          // 다 읽으면 바로 다음으로
+            phase = 2; t0 = Date.now(); free = "";
+            ui.cue("이제 편하게 이야기해 주세요");
+          }
+        } else {
+          free = txt;
+          ui.phase(2, WORDS, WORDS.length, free);
+        }
+      };
+      srec.onerror = function (ev) {
+        if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+          ui.cue("마이크 권한이 필요합니다"); stop(false);
+        }
+      };
+      srec.onend = function () { if (!dead()) { try { listen(); } catch (e) {} } };
+      try { srec.start(); } catch (e) { ui.cue("마이크를 열 수 없습니다"); stop(false); }
+    }
+
+    ui.phase(1, WORDS, 0, "");
+    ui.cue("위 문장을 소리 내어 읽어주세요");
+    ui.meter(0);
+    listen();
+
+    tick = setInterval(function () {
+      if (dead()) { stop(false); return; }
+      var sec = (Date.now() - t0) / 1000;
+      if (phase === 1) {
+        ui.meter(Math.min(50, sec * 2));
+        if (sec >= 30) { phase = 2; t0 = Date.now(); ui.cue("이제 편하게 이야기해 주세요"); }
+      } else {
+        ui.meter(50 + Math.min(50, sec * 2.5));
+        ui.cue("편하게 이야기해 주세요 · " + Math.max(0, Math.ceil(20 - sec)));
+        if (sec >= 20) stop(true);
+      }
+    }, 200);
+  }
+
+  function paintScript(scriptId, heardId, phase, words, read, free) {
+    var el = document.getElementById(scriptId), hd = document.getElementById(heardId);
+    if (phase === 1) {
+      el.hidden = false; hd.hidden = true;
+      if (el.childElementCount !== words.length) {
+        el.textContent = "";
+        words.forEach(function (w, i) {
+          var sp = document.createElement("span");
+          sp.className = "w"; sp.textContent = w;
+          el.appendChild(sp);
+          if (i < words.length - 1) el.appendChild(document.createTextNode(" "));
+        });
+      }
+      Array.prototype.forEach.call(el.querySelectorAll(".w"), function (sp, i) {
+        sp.classList.toggle("read", i < read);
+      });
+    } else {
+      el.hidden = true; hd.hidden = false;
+      hd.textContent = free || "";
+    }
   }
 
   /* ── 자막 ────────────────────────────────────────────────────────── */
@@ -837,6 +933,7 @@
       cancelled: function () { return current !== p; },
       meter: function (pct) { document.getElementById("guideMeter").style.width = pct + "%"; },
       cue: function (t) { document.getElementById("guideCue").textContent = t; },
+      phase: function (n, words, read, free) { paintScript("guideScript", "guideHeard", n, words, read, free); },
       done: function (ok) {
         recBtn.disabled = false;
         recBtn.textContent = ok ? "목소리 다시 녹음" : "목소리 녹음";
@@ -936,7 +1033,9 @@
   /* ── 마이크 ──────────────────────────────────────────────────────── */
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, micKey = null, micBase = 0, micPid = null;
+  var rec = null, micPid = null, micStart = 0;
+  var micEntry = null, micFixed = "", micTouch = 0;
+  var MERGE_MS = 5000;   // 잠깐 쉬었다 이어 말하면 한 덩어리다
   var wantMic = false, wakeLock = null, failStreak = 0;
 
   function keepAwake(on) {
@@ -966,7 +1065,7 @@
     rec.onstart = function () {
       failStreak = 0;
       if (listening) return;
-      listening = true; micBase = Date.now(); entries = [];
+      listening = true; micStart = Date.now(); entries = []; micEntry = null; micFixed = ""; micTouch = 0;
       // 브라우저 기본 인식에는 화자 분리가 없다. 전부 한 자리로 들어간다.
       if (!micPid || !person(micPid)) {
         var m = me();
@@ -979,19 +1078,25 @@
     };
 
     rec.onresult = function (ev) {
+      var now = Date.now();
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var txt = ev.results[i][0].transcript.trim();
         if (!txt) continue;
-        if (!micKey) {
-          micKey = "m" + (seq++);
-          entries.push({ key: micKey, pid: micPid, text: txt, conf: 0.5, startedAt: Date.now() - micBase, live: true });
-        } else {
-          entries.forEach(function (en) { if (en.key === micKey) en.text = txt; });
+        // 잠깐 쉬었다 이어 말한 것은 새 말풍선이 아니라 하던 말의 계속이다.
+        // iOS 는 한 마디마다 세션이 끊겨서, 안 이으면 두세 글자씩 쪼개진다.
+        if (!micEntry || now - micTouch > MERGE_MS) {
+          micEntry = {
+            key: "m" + (seq++), pid: micPid, text: "",
+            conf: 1,                     // 자리가 하나뿐이라 누가 말했는지 헷갈릴 일이 없다
+            startedAt: now - micStart, live: true
+          };
+          entries.push(micEntry);
+          micFixed = "";
         }
-        if (ev.results[i].isFinal) {
-          entries.forEach(function (en) { if (en.key === micKey) en.live = false; });
-          micKey = null;
-        }
+        micEntry.text = micFixed ? micFixed + " " + txt : txt;
+        micEntry.live = true;
+        micTouch = now;
+        if (ev.results[i].isFinal) { micFixed = micEntry.text; micEntry.live = false; }
       }
       render();
     };
@@ -1002,7 +1107,6 @@
 
     // 침묵이 이어지면 스스로 멈춘다. 정지를 누르기 전까진 다시 켠다.
     rec.onend = function () {
-      micKey = null;
       // 한 번도 못 듣고 끝나기만 반복하면 끝없이 재시도하게 된다.
       // 네트워크가 끊겼거나 마이크를 다른 앱이 쓰는 중일 수 있다.
       if (wantMic && !listening && ++failStreak >= 5) {
@@ -1017,6 +1121,7 @@
       micBtn.textContent = "받아쓰기 시작";
       micBtn.className = "btn primary";
       keepAwake(false);
+      micEntry = null;
       entries.forEach(function (e) { e.live = false; });
       render();
     };
@@ -1185,6 +1290,7 @@
     recordVoice(m, {
       meter: function (pct) { document.getElementById("meMeter").style.width = pct + "%"; },
       cue: function (t) { document.getElementById("meCue").textContent = t; },
+      phase: function (n, words, read, free) { paintScript("meScript", "meHeard", n, words, read, free); },
       done: function (ok) { meRec.disabled = false; meRec.textContent = ok ? "다시 녹음" : "내 목소리 녹음"; }
     });
   });
@@ -1217,6 +1323,7 @@
         rb.disabled = true;
         recordVoice(p, {
           meter: function () {},
+          phase: function () {},
           cue: function (t) { cue.textContent = t; },
           done: function (ok) { rb.disabled = false; drawSetupPeople(); }
         });
