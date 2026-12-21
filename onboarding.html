@@ -1,0 +1,347 @@
+<title>이어보기 첫 설정</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+
+<style>
+  :root {
+    --paper: #F6F7F8; --paper-2: #FFFFFF; --paper-sunk: #E9EBEF;
+    --ink: #15181D; --ink-2: #4A525E; --ink-3: #79828F;
+    --rule: #D9DDE3; --rule-soft: #E7EAEE;
+    --live: #0F6E63; --live-bg: #DFF0EC;
+    --warn: #8A6D1F; --warn-bg: #FAF3E0;
+    --t1: #1E5BC6; --t1b: #E7EEFC;
+    --t2: #8F5410; --t2b: #F8EEDE;
+    --t3: #6B3FA0; --t3b: #F1EAFA;
+    --t4: #0F6E63; --t4b: #E0F1ED;
+    --t5: #AC2C42; --t5b: #FBE8EB;
+    --t6: #4F6115; --t6b: #EFF3DE;
+    --t7: #92276F; --t7b: #FBE7F4;
+    --t8: #1C6689; --t8b: #E4F1F7;
+    --r-said: 18px; --r-box: 13px; --r-ctrl: 10px;
+    --font: Pretendard, "Pretendard Variable", "Noto Sans KR",
+            -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #121417; --paper-2: #1C1F25; --paper-sunk: #0A0C0F;
+      --ink: #EDF0F4; --ink-2: #A7B0BC; --ink-3: #767F8B;
+      --rule: #2C313A; --rule-soft: #22262D;
+      --live: #4FC4B5; --live-bg: #0F2724;
+      --warn: #D4AF52; --warn-bg: #272113;
+      --t1: #8FB4F7; --t1b: #18253C;
+      --t2: #E3AC5E; --t2b: #2C2114;
+      --t3: #C09CE9; --t3b: #261C35;
+      --t4: #55CBBC; --t4b: #102825;
+      --t5: #F4909F; --t5b: #351920;
+      --t6: #B6CB64; --t6b: #232910;
+      --t7: #ED98CD; --t7b: #331B2A;
+      --t8: #76C6E8; --t8b: #132832;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #121417; --paper-2: #1C1F25; --paper-sunk: #0A0C0F;
+    --ink: #EDF0F4; --ink-2: #A7B0BC; --ink-3: #767F8B;
+    --rule: #2C313A; --rule-soft: #22262D;
+    --live: #4FC4B5; --live-bg: #0F2724;
+    --warn: #D4AF52; --warn-bg: #272113;
+    --t1: #8FB4F7; --t1b: #18253C;
+    --t2: #E3AC5E; --t2b: #2C2114;
+    --t3: #C09CE9; --t3b: #261C35;
+    --t4: #55CBBC; --t4b: #102825;
+    --t5: #F4909F; --t5b: #351920;
+    --t6: #B6CB64; --t6b: #232910;
+    --t7: #ED98CD; --t7b: #331B2A;
+    --t8: #76C6E8; --t8b: #132832;
+  }
+
+  body { background: var(--paper-sunk); color: var(--ink); font-family: var(--font); -webkit-text-size-adjust: 100%; }
+  .phone {
+    max-width: 440px; margin: 0 auto; height: 100dvh;
+    background: var(--paper); display: flex; flex-direction: column; overflow: hidden;
+  }
+  @media (min-width: 520px) { .phone { border-inline: 1px solid var(--rule); } }
+
+  .track { display: flex; gap: 4px; padding: 14px 16px 0; flex: 0 0 auto; }
+  .track i { flex: 1; height: 3px; border-radius: 2px; background: var(--rule); transition: background .25s; }
+  .track i.done { background: var(--t1); }
+
+  .step { flex: 1; display: none; flex-direction: column; padding: 26px 16px 0; overflow-y: auto; }
+  .step.on { display: flex; }
+
+  h1 {
+    font-size: 26px; font-weight: 700; line-height: 1.4;
+    letter-spacing: -.03em; word-break: keep-all;
+  }
+  .sub { font-size: 16px; line-height: 1.6; color: var(--ink-2); word-break: keep-all; margin-top: 10px; }
+  .body { flex: 1; display: flex; flex-direction: column; gap: 18px; padding-bottom: 16px; }
+
+  /* 글씨 크기 — 미리보기가 곧 조작의 결과다 */
+  .preview {
+    background: var(--t1b); border-radius: var(--r-said);
+    padding: 16px; display: grid; gap: 8px; justify-items: start;
+  }
+  .plate { background: var(--t1); color: var(--paper-2); font-size: 14.5px; font-weight: 600; border-radius: 999px; padding: 5px 13px; }
+  .sample { font-weight: 600; line-height: 1.48; word-break: keep-all; }
+
+  .sizebar { display: flex; align-items: center; gap: 10px; }
+  .sizebar .now { flex: 1; text-align: center; font-size: 16px; font-weight: 600; }
+  .step-btn {
+    appearance: none; width: 64px; height: 58px; border-radius: var(--r-ctrl);
+    border: 1.5px solid var(--rule); background: var(--paper-2); color: var(--ink);
+    font-family: var(--font); font-size: 26px; font-weight: 700; cursor: pointer; line-height: 1;
+  }
+  .step-btn:disabled { opacity: .35; cursor: default; }
+
+  /* 마이크 */
+  .mic-state {
+    display: flex; align-items: center; gap: 11px;
+    border: 1.5px solid var(--rule); border-radius: var(--r-box);
+    padding: 15px; font-size: 16px; font-weight: 600; color: var(--ink-2);
+  }
+  .mic-state.ok { border-color: var(--live); background: var(--live-bg); color: var(--live); }
+  .mic-state.bad { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); font-weight: 500; font-size: 15px; line-height: 1.5; }
+  .mic-state svg { width: 23px; height: 23px; flex: 0 0 auto; }
+
+  /* 사람 */
+  .people { display: grid; gap: 8px; }
+  .prow {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--rule); border-radius: var(--r-box);
+    background: var(--paper-2); padding: 9px 9px 9px 13px;
+  }
+  .prow .nm { background: var(--c); color: var(--paper-2); font-size: 15px; font-weight: 600; border-radius: 999px; padding: 5px 13px; margin-right: auto; }
+  .prow .x {
+    appearance: none; border: 0; background: transparent; color: var(--ink-3);
+    font-size: 17px; cursor: pointer; width: 40px; height: 40px; border-radius: var(--r-ctrl);
+  }
+  .addrow { display: flex; gap: 8px; }
+  .addrow input {
+    flex: 1; min-width: 0; font-size: 19px; font-weight: 600; font-family: var(--font);
+    padding: 14px 15px; border-radius: var(--r-ctrl);
+    border: 1.5px solid var(--rule); background: var(--paper-2); color: var(--ink);
+  }
+  .addrow input:focus { border-color: var(--t1); outline: none; }
+  .addrow button {
+    appearance: none; flex: 0 0 auto; width: 62px;
+    border: 1.5px solid var(--t1); background: var(--t1); color: var(--paper-2);
+    border-radius: var(--r-ctrl); font-family: var(--font); font-size: 24px; font-weight: 600; cursor: pointer;
+  }
+
+  /* 사용법 — 설명 대신 축소된 실물 */
+  .mock { border: 1px solid var(--rule); border-radius: var(--r-said); background: var(--paper-2); padding: 13px; display: grid; gap: 9px; }
+  .mock-chips { display: flex; gap: 6px; }
+  .mock-chip {
+    display: flex; align-items: center; font-size: 14px; font-weight: 600;
+    border-radius: 999px; padding: 7px 13px; border: 1.5px solid transparent;
+    background: var(--c); color: var(--paper-2);
+  }
+  .mock-chip.off { background: transparent; border-color: var(--rule); color: var(--ink-3); }
+  .mock-chip i { display: flex; position: relative; padding-left: 8px; margin-left: 8px; }
+  .mock-chip i::before { content: ""; position: absolute; left: 0; top: 8%; bottom: 8%; width: 1.5px; background: currentColor; opacity: .32; }
+  .mock-chip svg { width: 16px; height: 16px; }
+  .mock-utt { background: var(--cb); border-radius: var(--r-box); padding: 10px 13px 12px; display: grid; gap: 5px; justify-items: start; }
+  .mock-utt .p { background: var(--c); color: var(--paper-2); font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; }
+  .mock-utt .s { font-size: 19px; font-weight: 600; line-height: 1.45; word-break: keep-all; }
+  .mock-fold { display: flex; align-items: center; gap: 8px; border: 1px dashed var(--rule); border-radius: var(--r-box); padding: 10px 12px; font-size: 12.5px; color: var(--ink-3); }
+  .mock-fold b { font-weight: 600; background: var(--paper-sunk); color: var(--ink-2); border-radius: 999px; padding: 2px 8px; }
+
+  .deck { flex: 0 0 auto; background: var(--paper); padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 6px; }
+  .btn {
+    appearance: none; width: 100%; min-height: 58px; border-radius: var(--r-ctrl);
+    border: 1.5px solid var(--rule); background: var(--paper); color: var(--ink);
+    font-family: var(--font); font-size: 17px; font-weight: 600; cursor: pointer;
+  }
+  .btn.primary { background: var(--t1); border-color: var(--t1); color: var(--paper-2); }
+  .btn.ghost { min-height: 42px; font-size: 14.5px; font-weight: 500; color: var(--ink-3); background: transparent; border: 0; }
+  a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+  :focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="phone">
+  <div class="track" id="track"><i></i><i></i><i></i><i></i><i></i></div>
+
+  <section class="step on" id="s1">
+    <div class="body">
+      <h1>이어보기</h1>
+      <p class="sub">여러 사람이 함께 말해도 누가 한 말인지 나눠서 보여드립니다.</p>
+    </div>
+    <div class="deck"><button class="btn primary" data-go="2">시작</button></div>
+  </section>
+
+  <section class="step" id="s2">
+    <div class="body">
+      <h1>글씨 크기</h1>
+      <p class="sub">어르신께 보여드리고 맞춰주세요.</p>
+      <div class="preview">
+        <span class="plate">사위</span>
+        <div class="sample" id="sample">아버님, 주말에 한번 오세요.</div>
+      </div>
+      <div class="sizebar">
+        <button class="step-btn" id="szDown" aria-label="작게">－</button>
+        <div class="now" id="szName">크게</div>
+        <button class="step-btn" id="szUp" aria-label="크게">＋</button>
+      </div>
+    </div>
+    <div class="deck">
+      <button class="btn primary" data-go="3">다음</button>
+      <button class="btn ghost" data-go="1">뒤로</button>
+    </div>
+  </section>
+
+  <section class="step" id="s3">
+    <div class="body">
+      <h1>마이크</h1>
+      <p class="sub">식탁의 말을 글자로 바꾸려면 필요합니다.</p>
+      <div class="mic-state" id="micState">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>
+        <span id="micLabel">아직 꺼져 있습니다</span>
+      </div>
+      <button class="btn" id="askPerm">마이크 켜기</button>
+    </div>
+    <div class="deck">
+      <button class="btn primary" data-go="4">다음</button>
+      <button class="btn ghost" data-go="2">뒤로</button>
+    </div>
+  </section>
+
+  <section class="step" id="s4">
+    <div class="body">
+      <h1>대화할 사람</h1>
+      <p class="sub">나중에 추가해도 됩니다.</p>
+      <div class="people" id="people"></div>
+      <div class="addrow">
+        <input id="nameInput" type="text" maxlength="12" autocomplete="off" placeholder="이름">
+        <button id="addBtn" aria-label="추가">＋</button>
+      </div>
+    </div>
+    <div class="deck">
+      <button class="btn primary" data-go="5">다음</button>
+      <button class="btn ghost" data-go="3">뒤로</button>
+    </div>
+  </section>
+
+  <section class="step" id="s5">
+    <div class="body">
+      <h1>눈 모양을 누르면<br>그 사람 말이 꺼집니다</h1>
+      <div class="mock">
+        <div class="mock-chips">
+          <span class="mock-chip" style="--c:var(--t1)">사위<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></i></span>
+          <span class="mock-chip off">아내<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A11 11 0 0 1 12 5c6.4 0 10 7 10 7a18.6 18.6 0 0 1-3.2 4.2M6.6 6.6A18.6 18.6 0 0 0 2 12s3.6 7 10 7a10.9 10.9 0 0 0 4.2-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></i></span>
+        </div>
+        <div class="mock-utt" style="--c:var(--t1); --cb:var(--t1b)">
+          <span class="p">사위</span>
+          <span class="s">아버님, 토요일에 모시러 갈게요.</span>
+        </div>
+        <div class="mock-fold"><b>2</b><span>아내 님의 말 — 눌러서 보기</span></div>
+      </div>
+    </div>
+    <div class="deck">
+      <a class="btn primary" href="https://claude.ai/code/artifact/0c914eff-e596-4a43-b9e8-eed546e311a6" target="_blank" rel="noopener">시작하기</a>
+      <button class="btn ghost" data-go="4">뒤로</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var SIZES = [{ px: 26, n: "보통" }, { px: 34, n: "크게" }, { px: 44, n: "아주 크게" }, { px: 56, n: "가장 크게" }];
+  var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
+  var szIndex = 1;
+  var family = [];
+
+  function go(n) {
+    for (var i = 1; i <= 5; i++) document.getElementById("s" + i).classList.toggle("on", i === n);
+    var bars = document.getElementById("track").children;
+    for (var j = 0; j < bars.length; j++) bars[j].classList.toggle("done", j < n);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (b) {
+    b.addEventListener("click", function () { go(+b.getAttribute("data-go")); });
+  });
+
+  /* 글씨 크기 */
+  var sample = document.getElementById("sample");
+  var szName = document.getElementById("szName");
+  var szUp = document.getElementById("szUp"), szDown = document.getElementById("szDown");
+  function paintSize() {
+    sample.style.fontSize = SIZES[szIndex].px + "px";
+    szName.textContent = SIZES[szIndex].n;
+    szDown.disabled = szIndex === 0;
+    szUp.disabled = szIndex === SIZES.length - 1;
+  }
+  szUp.addEventListener("click", function () { if (szIndex < SIZES.length - 1) { szIndex++; paintSize(); } });
+  szDown.addEventListener("click", function () { if (szIndex > 0) { szIndex--; paintSize(); } });
+  paintSize();
+
+  /* 마이크 — 메신저 속 화면은 아예 못 연다. 권한 거부와 증상이 같아서 따로 말해준다. */
+  function inAppBrowser() {
+    var u = navigator.userAgent;
+    if (/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(u)) return true;
+    if (/iPhone|iPad|iPod/.test(u) && !/CriOS|FxiOS|EdgiOS/.test(u) && !/Safari/.test(u)) return true;
+    try { return window.self !== window.top; } catch (e) { return true; }
+  }
+
+  var micState = document.getElementById("micState");
+  var micLabel = document.getElementById("micLabel");
+  var askBtn = document.getElementById("askPerm");
+
+  askBtn.addEventListener("click", function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      micState.className = "mic-state bad";
+      micLabel.textContent = "이 브라우저에서는 쓸 수 없습니다. 주소를 복사해 사파리나 크롬에서 열어주세요.";
+      return;
+    }
+    askBtn.disabled = true;
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      s.getTracks().forEach(function (t) { t.stop(); });
+      micState.className = "mic-state ok";
+      micLabel.textContent = "켜졌습니다";
+      askBtn.hidden = true;
+    }).catch(function () {
+      askBtn.disabled = false;
+      askBtn.textContent = "다시 시도";
+      micState.className = "mic-state bad";
+      micLabel.textContent = inAppBrowser()
+        ? "앱 안에서 연 화면은 마이크를 못 씁니다. 주소를 복사해 사파리나 크롬에서 열어주세요."
+        : "허용을 눌러주세요. 휴대폰 설정에서도 켤 수 있습니다.";
+    });
+  });
+
+  /* 사람 — 추천 호칭 없이 직접 적는다. 사위가 둘일 수도 있다. */
+  var peopleEl = document.getElementById("people");
+  var nameInput = document.getElementById("nameInput");
+
+  function addFamily() {
+    var v = nameInput.value.trim();
+    if (!v) { nameInput.focus(); return; }
+    var used = {}; family.forEach(function (p) { used[p.tone] = true; });
+    var tone = TONES[family.length % TONES.length];
+    for (var i = 0; i < TONES.length; i++) if (!used[TONES[i]]) { tone = TONES[i]; break; }
+    family.push({ name: v, tone: tone });
+    nameInput.value = "";
+    drawFamily();
+  }
+  function drawFamily() {
+    peopleEl.textContent = "";
+    family.forEach(function (p, i) {
+      var row = document.createElement("div");
+      row.className = "prow";
+      row.style.setProperty("--c", "var(--" + p.tone + ")");
+      var nm = document.createElement("span");
+      nm.className = "nm"; nm.textContent = p.name;
+      var x = document.createElement("button");
+      x.className = "x"; x.textContent = "✕";
+      x.setAttribute("aria-label", p.name + " 지우기");
+      x.addEventListener("click", function () { family.splice(i, 1); drawFamily(); });
+      row.appendChild(nm); row.appendChild(x);
+      peopleEl.appendChild(row);
+    });
+  }
+  document.getElementById("addBtn").addEventListener("click", addFamily);
+  nameInput.addEventListener("keydown", function (e) { if (e.key === "Enter") addFamily(); });
+})();
+</script>

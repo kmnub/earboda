@@ -1,0 +1,891 @@
+<title>이어보기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+
+<style>
+  :root {
+    --paper: #F6F7F8; --paper-2: #FFFFFF; --paper-sunk: #E9EBEF;
+    --ink: #15181D; --ink-2: #4A525E; --ink-3: #79828F;
+    --rule: #D9DDE3; --rule-soft: #E7EAEE;
+    --veil: rgba(10,12,15,.45);
+    --live: #0F6E63; --live-bg: #DFF0EC;
+    --warn: #8A6D1F; --warn-bg: #FAF3E0;
+
+    /* 사람 색 — 색상뿐 아니라 명도까지 벌려 노안에서도 구분되게 */
+    --t1: #1E5BC6; --t1b: #E7EEFC;
+    --t2: #8F5410; --t2b: #F8EEDE;
+    --t3: #6B3FA0; --t3b: #F1EAFA;
+    --t4: #0F6E63; --t4b: #E0F1ED;
+    --t5: #AC2C42; --t5b: #FBE8EB;
+    --t6: #4F6115; --t6b: #EFF3DE;
+    --t7: #92276F; --t7b: #FBE7F4;
+    --t8: #1C6689; --t8b: #E4F1F7;
+    --t0: #5A6069; --t0b: #ECEEF1;
+
+    --read-size: 34px;
+    --r-said: 18px; --r-box: 13px; --r-ctrl: 10px;
+
+    /* 아티팩트는 fonts.googleapis.com 외의 스타일시트를 못 받는다.
+       프리텐다드가 설치된 기기면 그걸 쓰고, 아니면 Noto Sans KR 로 떨어진다. */
+    --font: Pretendard, "Pretendard Variable", "Noto Sans KR",
+            -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #121417; --paper-2: #1C1F25; --paper-sunk: #0A0C0F;
+      --ink: #EDF0F4; --ink-2: #A7B0BC; --ink-3: #767F8B;
+      --rule: #2C313A; --rule-soft: #22262D; --veil: rgba(0,0,0,.62);
+      --live: #4FC4B5; --live-bg: #0F2724;
+      --warn: #D4AF52; --warn-bg: #272113;
+      --t1: #8FB4F7; --t1b: #18253C;
+      --t2: #E3AC5E; --t2b: #2C2114;
+      --t3: #C09CE9; --t3b: #261C35;
+      --t4: #55CBBC; --t4b: #102825;
+      --t5: #F4909F; --t5b: #351920;
+      --t6: #B6CB64; --t6b: #232910;
+      --t7: #ED98CD; --t7b: #331B2A;
+      --t8: #76C6E8; --t8b: #132832;
+      --t0: #9AA3AE; --t0b: #202329;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #121417; --paper-2: #1C1F25; --paper-sunk: #0A0C0F;
+    --ink: #EDF0F4; --ink-2: #A7B0BC; --ink-3: #767F8B;
+    --rule: #2C313A; --rule-soft: #22262D; --veil: rgba(0,0,0,.62);
+    --live: #4FC4B5; --live-bg: #0F2724;
+    --warn: #D4AF52; --warn-bg: #272113;
+    --t1: #8FB4F7; --t1b: #18253C;
+    --t2: #E3AC5E; --t2b: #2C2114;
+    --t3: #C09CE9; --t3b: #261C35;
+    --t4: #55CBBC; --t4b: #102825;
+    --t5: #F4909F; --t5b: #351920;
+    --t6: #B6CB64; --t6b: #232910;
+    --t7: #ED98CD; --t7b: #331B2A;
+    --t8: #76C6E8; --t8b: #132832;
+    --t0: #9AA3AE; --t0b: #202329;
+  }
+
+  body { background: var(--paper-sunk); color: var(--ink); font-family: var(--font); -webkit-text-size-adjust: 100%; }
+  .phone {
+    max-width: 440px; margin: 0 auto; height: 100dvh;
+    background: var(--paper); display: flex; flex-direction: column; overflow: hidden;
+  }
+  @media (min-width: 520px) { .phone { border-inline: 1px solid var(--rule); } }
+
+  /* ── 위: 이름과 설정뿐 ─────────────────────────────────────────────── */
+  .bar {
+    display: flex; align-items: center; padding: 10px 12px;
+    border-bottom: 1px solid var(--rule-soft); flex: 0 0 auto;
+  }
+  .wordmark { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
+  .icon-btn {
+    appearance: none; border: 1px solid var(--rule); background: var(--paper-2);
+    color: var(--ink-2); border-radius: var(--r-ctrl); height: 40px; padding: 0 14px;
+    font-family: var(--font); font-size: 14px; font-weight: 500; cursor: pointer;
+  }
+  .icon-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+
+  /* ── 사람 칩 — 이름은 설정, 눈은 그 자리에서 끄고 켜기 ─────────────── */
+  .chips {
+    display: flex; gap: 7px; padding: 9px 12px; overflow-x: auto;
+    scrollbar-width: none; flex: 0 0 auto;
+    border-bottom: 1px solid var(--rule-soft);
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; display: flex; align-items: stretch;
+    min-height: 44px; border-radius: 999px; overflow: hidden;
+    border: 1.5px solid transparent; background: var(--c); color: var(--paper-2);
+  }
+  .chip-name, .chip-eye {
+    appearance: none; border: 0; background: transparent; color: inherit;
+    font-family: var(--font); cursor: pointer; display: flex; align-items: center;
+  }
+  .chip-name { font-size: 15px; font-weight: 600; padding: 0 11px 0 15px; white-space: nowrap; }
+  .chip-eye { position: relative; padding: 0 14px 0 11px; }
+  .chip-eye::before {
+    content: ""; position: absolute; left: 0; top: 22%; bottom: 22%;
+    width: 1.5px; background: currentColor; opacity: .32;
+  }
+  .chip-eye svg { width: 19px; height: 19px; }
+  .chip.nameless { background: transparent; border-color: var(--c); border-style: dashed; color: var(--c); }
+  .chip.off { background: transparent; border-color: var(--rule); border-style: solid; color: var(--ink-3); }
+  .chip.off .chip-name { text-decoration: line-through; }
+  .chip.add {
+    appearance: none; background: transparent; border-style: dashed; border-color: var(--rule);
+    color: var(--ink-2); font-family: var(--font); font-size: 17px; font-weight: 600;
+    align-items: center; padding: 0 17px; cursor: pointer;
+  }
+  .chip.add:hover { border-color: var(--ink); color: var(--ink); }
+
+  /* ── 읽는 면 ───────────────────────────────────────────────────────── */
+  .feed {
+    flex: 1; overflow-y: auto; padding: 12px 12px 16px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  /* 선이 아니라 면으로 구분한다 — 노안에서 가는 선은 약하다 */
+  .utt {
+    display: grid; gap: 6px; justify-items: start;
+    background: var(--cb); border-radius: var(--r-said); padding: 10px 14px 12px;
+  }
+  .nameplate {
+    appearance: none; font-family: var(--font);
+    display: inline-flex; align-items: center;
+    background: var(--c); color: var(--paper-2); border: 0;
+    font-size: 14.5px; font-weight: 600; letter-spacing: -.01em;
+    border-radius: 999px; padding: 5px 13px; cursor: pointer;
+  }
+  .heads { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; font-weight: 600; border-radius: 999px;
+    padding: 4px 9px; border: 1px solid currentColor; white-space: nowrap;
+  }
+  .badge.now { color: var(--live); background: var(--live-bg); }
+  .badge.iffy { color: var(--warn); background: var(--warn-bg); }
+  .badge.now i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  .said {
+    font-size: var(--read-size); line-height: 1.48; font-weight: 600; color: var(--ink);
+    word-break: keep-all; overflow-wrap: break-word;
+  }
+  .utt.speaking .said::after {
+    content: ""; display: inline-block; width: 3px; height: .8em; margin-left: 4px;
+    background: var(--c); vertical-align: -.03em; animation: blink 1s steps(2, start) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* 확신이 낮으면 꺼둔 사람이어도 숨기지 않는다 */
+  .utt.unsure { background: transparent; box-shadow: inset 0 0 0 1.5px var(--rule); }
+  .utt.unsure .said { color: var(--ink-2); font-weight: 500; }
+  .utt.unsure .nameplate { background: transparent; color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); }
+
+  .folded {
+    appearance: none; width: 100%; text-align: left;
+    display: flex; align-items: center; gap: 9px;
+    background: transparent; border: 1px dashed var(--rule); border-radius: var(--r-box);
+    padding: 11px 13px; font-family: var(--font); font-size: 13.5px; color: var(--ink-3); cursor: pointer;
+  }
+  .folded .n {
+    font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2);
+    background: var(--paper-sunk); border-radius: 999px;
+    min-width: 24px; text-align: center; padding: 2px 8px; flex: 0 0 auto;
+  }
+
+  /* 귀가 안 들리면 '조용한 것'과 '앱이 멈춘 것'을 구분할 수 없다 */
+  .quiet {
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+    padding: 16px; color: var(--ink-3); font-size: 15px; font-weight: 500;
+  }
+  .quiet b { display: flex; gap: 5px; }
+  .quiet b i { width: 7px; height: 7px; border-radius: 50%; background: var(--live); animation: breathe 2.4s ease-in-out infinite; }
+  .quiet b i:nth-child(2) { animation-delay: .3s; }
+  .quiet b i:nth-child(3) { animation-delay: .6s; }
+  @keyframes breathe { 0%,100% { opacity: .22; } 45% { opacity: 1; } }
+
+  .empty { margin: auto; text-align: center; color: var(--ink-3); font-size: 16px; line-height: 1.7; }
+
+  /* ── 아래: 버튼 하나 ───────────────────────────────────────────────── */
+  .deck {
+    flex: 0 0 auto; border-top: 1px solid var(--rule);
+    background: var(--paper-2); padding: 11px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  .btn {
+    appearance: none; width: 100%; min-height: 58px; border-radius: var(--r-ctrl);
+    border: 1.5px solid var(--rule); background: var(--paper); color: var(--ink);
+    font-family: var(--font); font-size: 17px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--ink-3); }
+  .btn.primary { background: var(--t1); border-color: var(--t1); color: var(--paper-2); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.stop { background: var(--warn); border-color: var(--warn); color: var(--paper-2); }
+  .btn.small { min-height: 46px; font-size: 15px; }
+
+  /* ── 사람 ──────────────────────────────────────────────────────────── */
+  .veil {
+    position: fixed; inset: 0; z-index: 60; background: var(--veil);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .veil[hidden] { display: none; }
+  .sheet {
+    width: 100%; max-width: 360px; max-height: calc(100dvh - 32px); overflow-y: auto;
+    background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-said);
+    padding: 16px; display: grid; gap: 11px;
+  }
+  .sheet-top { display: flex; align-items: center; gap: 9px; }
+  .sheet-top .nameplate { font-size: 16px; padding: 7px 15px; cursor: default; }
+  .sheet-top .x {
+    appearance: none; margin-left: auto; border: 1px solid var(--rule); background: transparent;
+    color: var(--ink-3); border-radius: var(--r-ctrl); width: 42px; height: 42px;
+    font-family: var(--font); font-size: 16px; cursor: pointer;
+  }
+  .sheet input {
+    font-size: 21px; font-weight: 600; font-family: var(--font);
+    padding: 13px 15px; border-radius: var(--r-ctrl);
+    border: 1.5px solid var(--rule); background: var(--paper-2); color: var(--ink);
+    width: 100%; box-sizing: border-box;
+  }
+  .sheet input:focus { border-color: var(--c); outline: none; }
+
+  .eyerow {
+    appearance: none; width: 100%; display: flex; align-items: center; gap: 11px;
+    font-family: var(--font); font-size: 16px; font-weight: 600; cursor: pointer;
+    border: 1.5px solid var(--c); background: var(--cb); color: var(--c);
+    border-radius: var(--r-ctrl); padding: 14px 15px; text-align: left;
+  }
+  .eyerow svg { width: 22px; height: 22px; flex: 0 0 auto; }
+  .eyerow .onoff {
+    margin-left: auto; font-size: 13px; border-radius: 999px;
+    padding: 4px 12px; background: var(--c); color: var(--paper-2);
+  }
+  .eyerow[aria-pressed="false"] { border-color: var(--rule); background: transparent; color: var(--ink-3); }
+  .eyerow[aria-pressed="false"] .onoff { background: var(--paper-sunk); color: var(--ink-2); }
+
+  /* 녹음 안내는 녹음할 때만 펼친다 — 평소엔 버튼 하나 */
+  .guide { display: grid; gap: 9px; }
+  .guide[hidden] { display: none; }
+  .script {
+    font-size: 17px; font-weight: 500; line-height: 1.55;
+    background: var(--paper-sunk); border-radius: var(--r-ctrl);
+    padding: 12px 14px; word-break: keep-all;
+  }
+  .meter { height: 6px; border-radius: 3px; background: var(--paper-sunk); overflow: hidden; }
+  .meter > i { display: block; height: 100%; width: 0%; background: var(--c); }
+  .guide .cue { font-size: 15px; font-weight: 600; color: var(--c); text-align: center; }
+
+  .rowpair { display: flex; gap: 8px; }
+  .rowpair .btn { width: auto; flex: 1; min-height: 50px; font-size: 16px; }
+  .rowpair .btn.del { flex: 0 0 auto; padding: 0 18px; color: var(--warn); border-color: var(--warn); }
+
+  /* ── 설정 ──────────────────────────────────────────────────────────── */
+  .panel {
+    position: fixed; inset: 0; z-index: 40; background: var(--paper);
+    max-width: 440px; margin: 0 auto; overflow-y: auto;
+  }
+  .panel[hidden] { display: none; }
+  .panel-bar {
+    display: flex; align-items: center; padding: 10px 12px;
+    border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--paper); z-index: 2;
+  }
+  .panel-bar h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
+  .panel-body { padding: 16px 12px 36px; display: grid; gap: 22px; }
+  .sec { display: grid; gap: 9px; }
+  .sec > h3 { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+
+  .sizer { display: flex; gap: 7px; }
+  .sizer button {
+    appearance: none; flex: 1; border: 1.5px solid var(--rule); background: transparent;
+    color: var(--ink-2); border-radius: var(--r-ctrl); min-height: 54px;
+    font-family: var(--font); font-weight: 600; cursor: pointer; line-height: 1;
+  }
+  .sizer button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--paper-sunk); }
+  .sizer button:nth-of-type(1) { font-size: 14px; }
+  .sizer button:nth-of-type(2) { font-size: 17px; }
+  .sizer button:nth-of-type(3) { font-size: 21px; }
+
+  .prow {
+    appearance: none; width: 100%; display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--rule); border-radius: var(--r-box); background: var(--paper-2);
+    padding: 10px 13px; font-family: var(--font); cursor: pointer; text-align: left;
+  }
+  .prow .meta { margin-left: auto; font-size: 12.5px; color: var(--ink-3); }
+
+  .checks { display: grid; gap: 1px; background: var(--rule-soft); border-radius: var(--r-box); overflow: hidden; }
+  .check { display: flex; align-items: center; gap: 10px; background: var(--paper-2); padding: 11px 13px; font-size: 14px; }
+  .check svg { width: 18px; height: 18px; flex: 0 0 auto; }
+  .check .ok { color: var(--live); }
+  .check .no { color: var(--warn); }
+  .check .sub { margin-left: auto; font-size: 12.5px; color: var(--ink-3); }
+
+  :focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+
+<div class="phone">
+  <header class="bar">
+    <div class="wordmark">이어보기</div>
+    <button class="icon-btn" id="openPanel">설정</button>
+  </header>
+
+  <div class="chips" id="chips"></div>
+
+  <main class="feed" id="feed" aria-live="polite"></main>
+
+  <div class="deck">
+    <button class="btn primary" id="micBtn">받아쓰기 시작</button>
+  </div>
+</div>
+
+<section class="panel" id="panel" hidden>
+  <div class="panel-bar">
+    <h2>설정</h2>
+    <button class="icon-btn" id="closePanel">닫기</button>
+  </div>
+  <div class="panel-body">
+    <div class="sec">
+      <h3>글씨 크기</h3>
+      <div class="sizer">
+        <button id="sz1" aria-pressed="false">보통</button>
+        <button id="sz2" aria-pressed="true">크게</button>
+        <button id="sz3" aria-pressed="false">아주 크게</button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h3>사람</h3>
+      <div id="plist" style="display:grid;gap:7px"></div>
+    </div>
+
+    <div class="sec">
+      <h3>예시 보기</h3>
+      <button class="btn small" id="playEveryday">평소 식탁</button>
+      <button class="btn small" id="playHoliday">명절 식탁</button>
+    </div>
+
+    <div class="sec">
+      <h3>이 기기에서 되는 것</h3>
+      <div class="checks" id="checks"></div>
+      <button class="btn small" id="micTest">마이크 확인</button>
+    </div>
+  </div>
+</section>
+
+<div class="veil" id="veil" hidden>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="sheet-top">
+      <span class="nameplate" id="sheetPlate">사람 1</span>
+      <button class="x" id="sheetClose" aria-label="닫기">✕</button>
+    </div>
+    <input id="sheetName" type="text" maxlength="12" autocomplete="off" placeholder="이름">
+
+    <button class="eyerow" id="sheetEye" aria-pressed="true">
+      <span id="eyeIcon"></span><span id="eyeLabel">자막에 보이기</span>
+      <span class="onoff" id="eyeState">켜짐</span>
+    </button>
+
+    <button class="btn small" id="recBtn">목소리 녹음</button>
+
+    <div class="guide" id="guide" hidden>
+      <div class="script" id="guideScript"></div>
+      <div class="meter"><i id="guideMeter"></i></div>
+      <div class="cue" id="guideCue"></div>
+    </div>
+
+    <div class="rowpair">
+      <button class="btn del" id="sheetDel">지우기</button>
+      <button class="btn primary" id="sheetSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
+  var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
+  var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A11 11 0 0 1 12 5c6.4 0 10 7 10 7a18.6 18.6 0 0 1-3.2 4.2M6.6 6.6A18.6 18.6 0 0 0 2 12s3.6 7 10 7a10.9 10.9 0 0 0 4.2-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+
+  var people = [], entries = [], timers = [];
+  var playing = false, listening = false, seq = 0, pidSeq = 0;
+
+  function isNameless(p) { return /^사람\s*\d+$/.test(p.name); }
+  function nextName() {
+    var used = {};
+    people.forEach(function (p) { var m = /^사람\s*(\d+)$/.exec(p.name); if (m) used[+m[1]] = true; });
+    var n = 1; while (used[n]) n++;
+    return "사람 " + n;
+  }
+  function save() { try { localStorage.setItem("people", JSON.stringify(people)); } catch (e) {} }
+  function load() {
+    try {
+      var r = localStorage.getItem("people"); if (!r) return false;
+      var p = JSON.parse(r); if (!p || !p.length) return false;
+      people = p;
+      p.forEach(function (x) { var n = parseInt(String(x.id).replace(/\D/g, ""), 10); if (n >= pidSeq) pidSeq = n + 1; });
+      return true;
+    } catch (e) { return false; }
+  }
+  function nextTone() {
+    var used = {}; people.forEach(function (p) { used[p.tone] = true; });
+    for (var i = 0; i < TONES.length; i++) if (!used[TONES[i]]) return TONES[i];
+    return TONES[people.length % TONES.length];
+  }
+  function addPerson(name) {
+    var p = { id: "p" + (pidSeq++), name: name || nextName(), tone: nextTone(), on: true, enrolled: false };
+    people.push(p); save(); return p;
+  }
+  function person(id) { for (var i = 0; i < people.length; i++) if (people[i].id === id) return people[i]; return null; }
+  function paint(el, p) {
+    var t = p ? p.tone : "t0";
+    el.style.setProperty("--c", "var(--" + t + ")");
+    el.style.setProperty("--cb", "var(--" + t + "b)");
+  }
+
+  /* 대본 — v는 목소리. 앱은 이름을 모르고 목소리만 안다. */
+  var EVERYDAY = [
+    { at: 0,    v: "v1", conf: .97, text: "아버님, 이번 주말에 저희 집에 한번 오세요." },
+    { at: 1500, v: "v2", conf: .93, text: "김치를 좀 더 담가야 되는데." },
+    { at: 3100, v: "v1", conf: .96, text: "차 가지고 모시러 갈게요." },
+    { at: 4400, v: "v3", conf: .61, text: "엄마, 그거 지난번에 담근 거 아직 남았어." },
+    { at: 6200, v: "v1", conf: .95, text: "토요일 점심때가 제일 편하실 것 같은데 어떠세요?" },
+    { at: 7600, v: "v2", conf: .57, text: "두 통이나 남았나?" },
+    { at: 9600, v: "v1", conf: .98, text: "애들도 할아버지 보고 싶다고 계속 그래요." }
+  ];
+  var HOLIDAY = [
+    { at: 0,     v: "v3", conf: .95, text: "아버지, 전 다 부쳤어요. 이제 상 차릴게요." },
+    { at: 1800,  v: "v1", conf: .96, text: "아버님 여기 앉으세요, 제가 국 떠 올게요." },
+    { at: 3400,  v: "v4", conf: .72, text: "아버지, 저 왔어요. 차가 많이 막혀서 늦었네." },
+    { at: 5600,  v: "v2", conf: .59, text: "얘, 송편은 냉장고에 넣어뒀다." },
+    { at: 7000,  v: "v5", conf: .68, text: "할아버지, 저 이번에 대학 붙었어요!" },
+    { at: 9200,  v: "v1", conf: .97, text: "아버님, 손주가 대학 붙었대요. 축하해 주세요." },
+    { at: 11400, v: "v4", conf: .88, text: "아버지 건강은 좀 어떠세요?" }
+  ];
+
+  var feed = document.getElementById("feed");
+  var chipsEl = document.getElementById("chips");
+  var micBtn = document.getElementById("micBtn");
+  var panel = document.getElementById("panel");
+
+  /* ── 자막 ────────────────────────────────────────────────────────── */
+
+  function render() {
+    var atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 90;
+    feed.textContent = "";
+
+    if (!entries.length) {
+      var e = document.createElement("div");
+      e.className = "empty";
+      e.textContent = listening ? "듣고 있습니다" : "받아쓰기를 시작하세요";
+      feed.appendChild(e);
+      if (listening) drawQuiet();
+      return;
+    }
+
+    var sorted = entries.slice().sort(function (a, b) { return a.startedAt - b.startedAt; });
+    var fold = null;
+
+    function flush() {
+      if (!fold) return;
+      var b = document.createElement("button");
+      b.className = "folded";
+      b.innerHTML = '<span class="n"></span><span class="t"></span>';
+      b.querySelector(".n").textContent = fold.n;
+      b.querySelector(".t").textContent = fold.names.join(", ") + " 님의 말 — 눌러서 보기";
+      b.addEventListener("click", (function (keys) {
+        return function () { entries.forEach(function (en) { if (keys.indexOf(en.key) >= 0) en.peek = true; }); render(); };
+      })(fold.keys));
+      feed.appendChild(b);
+      fold = null;
+    }
+
+    sorted.forEach(function (en) {
+      var who = person(en.pid);
+      var name = who ? who.name : "모르는 목소리";
+      var unsure = en.conf < 0.7;
+      // 꺼둔 사람이라도 확신이 낮으면 숨기지 않는다 — 잘못 지우는 쪽이 더 위험하다
+      if (who && !who.on && !unsure && !en.peek) {
+        if (!fold) fold = { n: 0, names: [], keys: [] };
+        fold.n++; fold.keys.push(en.key);
+        if (fold.names.indexOf(name) < 0) fold.names.push(name);
+        return;
+      }
+      flush();
+
+      var wrap = document.createElement("div");
+      wrap.className = "utt" + (en.live ? " speaking" : "") + (unsure ? " unsure" : "");
+      paint(wrap, who);
+
+      var heads = document.createElement("div");
+      heads.className = "heads";
+      var pb = document.createElement("button");
+      pb.className = "nameplate";
+      pb.textContent = name;
+      if (who) pb.addEventListener("click", function () { openPerson(who); });
+      heads.appendChild(pb);
+      if (en.live) { var n1 = document.createElement("span"); n1.className = "badge now"; n1.innerHTML = "<i></i>말하는 중"; heads.appendChild(n1); }
+      if (unsure) { var n2 = document.createElement("span"); n2.className = "badge iffy"; n2.textContent = "확실하지 않음"; heads.appendChild(n2); }
+
+      var said = document.createElement("div");
+      said.className = "said";
+      said.textContent = en.text;
+
+      wrap.appendChild(heads); wrap.appendChild(said);
+      feed.appendChild(wrap);
+    });
+    flush();
+    if (listening || playing) drawQuiet();
+    if (atBottom) feed.scrollTop = feed.scrollHeight;
+  }
+
+  // 귀가 안 들리면 '조용한 것'과 '앱이 멈춘 것'을 구분할 수 없다
+  function drawQuiet() {
+    if (entries.some(function (e) { return e.live; })) return;
+    var q = document.createElement("div");
+    q.className = "quiet";
+    q.innerHTML = '<b><i></i><i></i><i></i></b><span>조용합니다 — 듣고 있어요</span>';
+    feed.appendChild(q);
+  }
+
+  /* ── 칩 ──────────────────────────────────────────────────────────── */
+
+  function toggleVisible(p) {
+    p.on = !p.on;
+    if (p.on) entries.forEach(function (e) { if (e.pid === p.id) e.peek = false; });
+    save(); drawChips(); render();
+  }
+
+  function drawChips() {
+    chipsEl.textContent = "";
+    people.forEach(function (p) {
+      var wrap = document.createElement("div");
+      wrap.className = "chip" + (p.on ? "" : " off") + (isNameless(p) ? " nameless" : "");
+      paint(wrap, p);
+
+      var nb = document.createElement("button");
+      nb.className = "chip-name";
+      nb.textContent = p.name;
+      nb.addEventListener("click", function () { openPerson(p); });
+
+      var eb = document.createElement("button");
+      eb.className = "chip-eye";
+      eb.innerHTML = p.on ? EYE : EYE_OFF;
+      eb.setAttribute("aria-pressed", String(p.on));
+      eb.setAttribute("aria-label", p.name + (p.on ? " 숨기기" : " 보이기"));
+      eb.addEventListener("click", function () { toggleVisible(p); });
+
+      wrap.appendChild(nb); wrap.appendChild(eb);
+      chipsEl.appendChild(wrap);
+    });
+
+    var add = document.createElement("button");
+    add.className = "chip add";
+    add.textContent = "＋";
+    add.setAttribute("aria-label", "사람 추가");
+    add.addEventListener("click", function () {
+      var p = addPerson();
+      drawChips(); drawList(); openPerson(p);
+    });
+    chipsEl.appendChild(add);
+  }
+
+  /* ── 사람 ────────────────────────────────────────────────────────── */
+
+  var veil = document.getElementById("veil");
+  var sheet = document.getElementById("sheet");
+  var sName = document.getElementById("sheetName");
+  var sPlate = document.getElementById("sheetPlate");
+  var sEye = document.getElementById("sheetEye");
+  var recBtn = document.getElementById("recBtn");
+  var guide = document.getElementById("guide");
+  var guideMeter = document.getElementById("guideMeter");
+  var guideCue = document.getElementById("guideCue");
+  var current = null, recTick = null;
+
+  function paintEye() {
+    if (!current) return;
+    sEye.setAttribute("aria-pressed", String(current.on));
+    document.getElementById("eyeIcon").innerHTML = current.on ? EYE : EYE_OFF;
+    document.getElementById("eyeLabel").textContent = current.on ? "자막에 보이기" : "자막에서 숨김";
+    document.getElementById("eyeState").textContent = current.on ? "켜짐" : "꺼짐";
+  }
+
+  function openPerson(p) {
+    current = p;
+    paint(sheet, p); paint(sPlate, p);
+    sPlate.textContent = p.name;
+    sName.value = isNameless(p) ? "" : p.name;
+    recBtn.textContent = p.enrolled ? "목소리 다시 녹음" : "목소리 녹음";
+    recBtn.disabled = false;
+    guide.hidden = true;
+    document.getElementById("guideScript").textContent = PHRASE;
+    paintEye();
+    veil.hidden = false;
+  }
+  function closeSheet() {
+    if (recTick) { clearInterval(recTick); recTick = null; }
+    veil.hidden = true; current = null;
+  }
+
+  sName.addEventListener("input", function () {
+    sPlate.textContent = sName.value.trim() || (current ? current.name : "");
+  });
+  sName.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("sheetSave").click();
+  });
+
+  // 보이기는 누르는 즉시 적용된다
+  sEye.addEventListener("click", function () { if (current) { toggleVisible(current); paintEye(); } });
+
+  document.getElementById("sheetSave").addEventListener("click", function () {
+    if (!current) return;
+    var v = sName.value.trim();
+    if (v) current.name = v;
+    save(); closeSheet(); drawChips(); drawList(); render();
+  });
+  document.getElementById("sheetDel").addEventListener("click", function () {
+    if (!current) return;
+    people = people.filter(function (p) { return p.id !== current.id; });
+    entries = entries.filter(function (e) { return e.pid !== current.id; });
+    save(); closeSheet(); drawChips(); drawList(); render();
+  });
+  document.getElementById("sheetClose").addEventListener("click", closeSheet);
+  veil.addEventListener("click", function (e) { if (e.target === veil) closeSheet(); });
+
+  // 안내는 녹음할 때만 펼친다 — 평소엔 버튼 하나
+  recBtn.addEventListener("click", function () {
+    var p = current; if (!p) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      guide.hidden = false; guideCue.textContent = "이 브라우저에서는 녹음할 수 없습니다"; return;
+    }
+    recBtn.disabled = true;
+    guide.hidden = false;
+    guideCue.textContent = "허용을 눌러주세요";
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var t0 = Date.now();
+      recTick = setInterval(function () {
+        if (current !== p) { clearInterval(recTick); recTick = null; stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+        var s = (Date.now() - t0) / 1000;
+        guideMeter.style.width = Math.min(100, s * 2.5) + "%";
+        guideCue.textContent = s < 20
+          ? "위 문장을 읽어주세요 · " + Math.max(0, Math.ceil(20 - s))
+          : "이제 편하게 이야기해 주세요 · " + Math.max(0, Math.ceil(40 - s));
+        if (s < 40) return;
+        clearInterval(recTick); recTick = null;
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        p.enrolled = true; save();
+        recBtn.disabled = false;
+        recBtn.textContent = "목소리 다시 녹음";
+        guideCue.textContent = "녹음을 마쳤습니다";
+        drawList();
+      }, 250);
+    }).catch(function () {
+      recBtn.disabled = false;
+      guideCue.textContent = "마이크 권한이 필요합니다";
+    });
+  });
+
+  /* ── 예시 재생 ───────────────────────────────────────────────────── */
+
+  function stopAll() {
+    timers.forEach(clearTimeout); timers = [];
+    entries.forEach(function (e) { e.live = false; });
+    playing = false;
+  }
+
+  // 한 번 자리를 잡은 목소리는 그 자리를 계속 쓴다
+  function voiceSlot(line, script) {
+    if (!script._map) script._map = {};
+    var pid = script._map[line.v];
+    if (pid && person(pid)) return pid;
+    var used = {};
+    Object.keys(script._map).forEach(function (k) { used[script._map[k]] = true; });
+    for (var i = 0; i < people.length; i++) if (!used[people[i].id]) { script._map[line.v] = people[i].id; return people[i].id; }
+    var np = addPerson();
+    script._map[line.v] = np.id;
+    drawChips(); drawList();
+    return np.id;
+  }
+
+  function play(script) {
+    stopAll();
+    entries = [];
+    playing = true;
+    panel.hidden = true;
+    render();
+    var last = 0;
+    script.forEach(function (line) {
+      var words = line.text.split(" ");
+      var per = Math.max(110, 1900 / words.length);
+      var key = "e" + (seq++);
+      timers.push(setTimeout(function () {
+        entries.push({ key: key, pid: voiceSlot(line, script), text: "", conf: line.conf, startedAt: line.at, live: true });
+        render();
+      }, line.at));
+      words.forEach(function (w, wi) {
+        timers.push(setTimeout(function () {
+          entries.forEach(function (en) {
+            if (en.key !== key) return;
+            en.text = (en.text ? en.text + " " : "") + w;
+            if (wi === words.length - 1) en.live = false;
+          });
+          render();
+        }, line.at + per * (wi + 1)));
+      });
+      last = Math.max(last, line.at + per * words.length);
+    });
+    timers.push(setTimeout(function () { playing = false; render(); }, last + 400));
+  }
+
+  document.getElementById("playEveryday").addEventListener("click", function () { play(EVERYDAY); });
+  document.getElementById("playHoliday").addEventListener("click", function () { play(HOLIDAY); });
+
+  /* ── 마이크 ──────────────────────────────────────────────────────── */
+
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, micKey = null, micBase = 0, micPid = null;
+  var wantMic = false, wakeLock = null;
+
+  // 식탁에 올려두면 화면이 꺼지고, 꺼지면 인식도 멈춘다
+  function keepAwake(on) {
+    try {
+      if (on) {
+        if (!("wakeLock" in navigator) || wakeLock) return;
+        navigator.wakeLock.request("screen").then(function (w) {
+          wakeLock = w;
+          w.addEventListener("release", function () { wakeLock = null; });
+        }).catch(function () {});
+      } else if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+    } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && wantMic) keepAwake(true);
+  });
+
+  if (!SR) { micBtn.disabled = true; micBtn.classList.remove("primary"); micBtn.textContent = "이 브라우저는 받아쓰기가 안 됩니다"; }
+
+  micBtn.addEventListener("click", function () {
+    if (!SR) return;
+    if (listening) { wantMic = false; try { rec.stop(); } catch (e) {} return; }
+
+    stopAll();
+    wantMic = true;
+    keepAwake(true);
+    rec = new SR();
+    rec.lang = "ko-KR"; rec.continuous = true; rec.interimResults = true;
+
+    rec.onstart = function () {
+      if (listening) return;        // 자동 재시작이면 화면을 건드리지 않는다
+      listening = true;
+      micBase = Date.now();
+      entries = [];
+      // 브라우저 기본 인식에는 화자 분리가 없다. 전부 한 자리로 들어간다.
+      if (!micPid || !person(micPid)) { micPid = addPerson().id; drawChips(); drawList(); }
+      micBtn.textContent = "받아쓰기 정지";
+      micBtn.className = "btn stop";
+      render();
+    };
+
+    rec.onresult = function (ev) {
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var txt = ev.results[i][0].transcript.trim();
+        if (!txt) continue;
+        if (!micKey) {
+          micKey = "m" + (seq++);
+          entries.push({ key: micKey, pid: micPid, text: txt, conf: 0.5, startedAt: Date.now() - micBase, live: true });
+        } else {
+          entries.forEach(function (en) { if (en.key === micKey) en.text = txt; });
+        }
+        if (ev.results[i].isFinal) {
+          entries.forEach(function (en) { if (en.key === micKey) en.live = false; });
+          micKey = null;
+        }
+      }
+      render();
+    };
+
+    rec.onerror = function (ev) {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") wantMic = false;
+    };
+
+    // 안드로이드·iOS 모두 침묵이 이어지면 스스로 멈춘다. 정지를 누르기 전까진 다시 켠다.
+    rec.onend = function () {
+      if (wantMic) { setTimeout(function () { if (wantMic) { try { rec.start(); } catch (e) {} } }, 300); return; }
+      listening = false; micKey = null;
+      micBtn.textContent = "받아쓰기 시작";
+      micBtn.className = "btn primary";
+      keepAwake(false);
+      entries.forEach(function (e) { e.live = false; });
+      render();
+    };
+
+    try { rec.start(); } catch (e) { wantMic = false; }
+  });
+
+  /* ── 설정 ────────────────────────────────────────────────────────── */
+
+  var SIZES = { sz1: 26, sz2: 34, sz3: 44 };
+  Object.keys(SIZES).forEach(function (id) {
+    document.getElementById(id).addEventListener("click", function () {
+      Object.keys(SIZES).forEach(function (o) { document.getElementById(o).setAttribute("aria-pressed", String(o === id)); });
+      document.documentElement.style.setProperty("--read-size", SIZES[id] + "px");
+      try { localStorage.setItem("size", id); } catch (e) {}
+    });
+  });
+
+  function drawList() {
+    var el = document.getElementById("plist");
+    el.textContent = "";
+    people.forEach(function (p) {
+      var row = document.createElement("button");
+      row.className = "prow";
+      paint(row, p);
+      var nm = document.createElement("span");
+      nm.className = "nameplate"; nm.textContent = p.name; paint(nm, p);
+      var meta = document.createElement("span");
+      meta.className = "meta"; meta.textContent = p.enrolled ? "목소리 등록됨" : "미등록";
+      row.appendChild(nm); row.appendChild(meta);
+      row.addEventListener("click", function () { openPerson(p); });
+      el.appendChild(row);
+    });
+    var add = document.createElement("button");
+    add.className = "btn small";
+    add.textContent = "＋ 사람 추가";
+    add.addEventListener("click", function () { var p = addPerson(); drawChips(); drawList(); openPerson(p); });
+    el.appendChild(add);
+  }
+
+  /* 이 기기에서 되는 것 — 추측 대신 기기가 직접 답하게 한다 */
+  var OK = '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  var NO = '<svg class="no" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  var micChecked = null;
+
+  function drawChecks() {
+    var inFrame = false;
+    try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+    var rows = [
+      ["음성 인식", !!SR, SR ? "" : "크롬에서 열어주세요"],
+      ["마이크", micChecked, micChecked === null ? "확인 전" : (micChecked ? "" : (inFrame ? "다른 화면 안이라 막힘" : "권한 거부됨"))],
+      ["화면 꺼짐 방지", "wakeLock" in navigator, ""],
+      ["화자 구분", false, "서버 연결 전까지"]
+    ];
+    var el = document.getElementById("checks");
+    el.textContent = "";
+    rows.forEach(function (r) {
+      var d = document.createElement("div");
+      d.className = "check";
+      d.innerHTML = (r[1] === null ? "<span></span>" : (r[1] ? OK : NO)) + "<span></span><span class='sub'></span>";
+      d.children[1].textContent = r[0];
+      d.children[2].textContent = r[2];
+      el.appendChild(d);
+    });
+  }
+
+  document.getElementById("micTest").addEventListener("click", function () {
+    var b = this;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { micChecked = false; drawChecks(); return; }
+    b.disabled = true; b.textContent = "확인 중…";
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+      s.getTracks().forEach(function (t) { t.stop(); });
+      micChecked = true; b.disabled = false; b.textContent = "마이크 확인"; drawChecks();
+    }).catch(function () {
+      micChecked = false; b.disabled = false; b.textContent = "마이크 확인"; drawChecks();
+    });
+  });
+
+  document.getElementById("openPanel").addEventListener("click", function () { drawList(); drawChecks(); panel.hidden = false; });
+  document.getElementById("closePanel").addEventListener("click", function () { panel.hidden = true; });
+
+  /* ── 시작 ────────────────────────────────────────────────────────── */
+
+  if (!load()) { addPerson(); addPerson(); }
+  try { var sz = localStorage.getItem("size"); if (sz && SIZES[sz]) document.getElementById(sz).click(); } catch (e) {}
+  drawChips();
+  render();
+})();
+</script>
