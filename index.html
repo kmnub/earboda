@@ -361,6 +361,13 @@
   .sizer button:nth-of-type(2) { font-size: 16px; }
   .sizer button:nth-of-type(3) { font-size: 20px; }
   .hint { font-size: 12px; line-height: 1.6; color: var(--ink-3); word-break: keep-all; }
+  #smBox input {
+    width: 100%; font-size: 15px; font-family: var(--font);
+    padding: 12px 14px; border-radius: var(--r-ctrl);
+    border: 1.5px solid var(--rule); background: var(--paper-2); color: var(--ink);
+  }
+  #smBox input:focus { border-color: var(--ink); outline: none; }
+  #engRow button { font-size: 15px; }
   .checks { display: grid; gap: 1px; background: var(--rule-soft); border-radius: var(--r-box); overflow: hidden; }
   .check { display: flex; align-items: center; gap: 8px; background: var(--paper-2); padding: 12px 12px; font-size: 14px; }
   .check svg { width: 16px; height: 16px; flex: 0 0 auto; }
@@ -525,6 +532,23 @@
       <button class="btn small" id="panelAdd">＋ 사람 추가</button>
     </div>
     <div class="sec">
+      <h3>받아쓰기 방식</h3>
+      <div class="sizer" id="engRow">
+        <button data-eng="web" aria-pressed="true">기본</button>
+        <button data-eng="sm" aria-pressed="false">화자 구분</button>
+      </div>
+      <div id="smBox" hidden>
+        <input id="smKey" type="password" autocomplete="off" placeholder="Speechmatics API 키">
+        <div class="pair" style="margin-top:8px">
+          <button class="btn small" id="smSave">저장</button>
+          <button class="btn small" id="smTest">연결 시험</button>
+        </div>
+        <p class="hint" id="smCue">키는 이 기기에만 저장됩니다. 잃어버리면 Speechmatics에서 다시 발급하세요.</p>
+      </div>
+      <p class="hint" id="engCue">기본은 공짜지만 누가 말했는지 못 나눕니다.</p>
+    </div>
+
+    <div class="sec">
       <h3>백업</h3>
       <div class="pair">
         <button class="btn small" id="expBtn">내보내기</button>
@@ -610,7 +634,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-10";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-12";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1289,16 +1313,13 @@
       failStreak = 0; srFired = true; clearTimeout(srWatch);
       document.getElementById("blocked").hidden = true;
       if (listening) return;
-      listening = true; micStart = Date.now(); entries = []; micEntry = null; micFixed = ""; micTouch = 0; micOpen = 0; trimmed = false;
       // 브라우저 기본 인식에는 화자 분리가 없다. 전부 한 자리로 들어간다.
       if (!micPid || !person(micPid)) {
         var m = me();
         micPid = m ? m.id : addPerson().id;
         drawChips(); drawRoster();
       }
-      micBtn.textContent = "받아쓰기 정지";
-      micBtn.className = "btn stop";
-      render();
+      micOn();
     };
 
     rec.onresult = function (ev) {
@@ -1337,35 +1358,53 @@
     rec.onend = function () {
       // 한 번도 못 듣고 끝나기만 반복하면 끝없이 재시도하게 된다.
       // 네트워크가 끊겼거나 마이크를 다른 앱이 쓰는 중일 수 있다.
-      if (wantMic && !listening && ++failStreak >= 5) {
-        wantMic = false;
-        micBtn.textContent = "받아쓰기가 안 됩니다 — 다시 누르기";
-        micBtn.className = "btn";
-        keepAwake(false);
-        return;
-      }
+      if (wantMic && !listening && ++failStreak >= 5) { micFail("받아쓰기가 안 됩니다 — 다시 누르기"); return; }
       if (wantMic) { setTimeout(function () { if (wantMic) { try { startRec(); } catch (e) {} } }, IS_IOS ? 120 : 300); return; }
-      listening = false;
-      micBtn.textContent = "받아쓰기 시작";
-      micBtn.className = "btn primary";
-      keepAwake(false);
-      micEntry = null;
-      entries.forEach(function (e) { e.live = false; });
-      render();
+      stopMic();
     };
 
     try { rec.start(); } catch (e) { wantMic = false; }
   }
 
+  function micOn(label) {
+    listening = true;
+    micBtn.textContent = label || "받아쓰기 정지";
+    micBtn.className = "btn stop";
+    render();
+  }
+  function micFail(msg) {
+    wantMic = false; listening = false;
+    micBtn.textContent = msg; micBtn.className = "btn";
+    keepAwake(false);
+    setTimeout(function () {
+      if (!listening) { micBtn.textContent = "받아쓰기 시작"; micBtn.className = "btn primary"; }
+    }, 3000);
+  }
+  function stopMic() {
+    wantMic = false;
+    if (engine() === "sm") smStop(); else { try { rec.stop(); } catch (e) {} }
+    listening = false; micEntry = null;
+    micBtn.textContent = "받아쓰기 시작"; micBtn.className = "btn primary";
+    keepAwake(false);
+    entries.forEach(function (e) { e.live = false; });
+    render();
+  }
+
   function startMic() {
-    if (!SR || listening) return;
-    stopAll(); wantMic = true; failStreak = 0; srFired = false;
-    keepAwake(true); startRec(); watchSilence();
+    if (listening) return;
+    stopAll();
+    entries = []; micStart = Date.now(); trimmed = false;
+    micEntry = null; micFixed = ""; micTouch = 0; micOpen = 0;
+    srFired = false; failStreak = 0; wantMic = true;
+    keepAwake(true);
+    if (engine() === "sm") { micBtn.textContent = "연결 중…"; micBtn.className = "btn"; startSM(); }
+    else { if (!SR) { micFail("이 브라우저는 받아쓰기가 안 됩니다"); return; } startRec(); }
+    watchSilence();
   }
 
   micBtn.addEventListener("click", function () {
-    if (!SR) return;
-    if (listening) { wantMic = false; try { rec.stop(); } catch (e) {} return; }
+    if (listening) { stopMic(); return; }
+    if (engine() !== "sm" && !SR) return;
     if (navigator.onLine === false) {
       micBtn.textContent = "인터넷이 없어 받아쓰기가 안 됩니다";
       micBtn.className = "btn";
@@ -1381,6 +1420,171 @@
     if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok).catch(function () { b.textContent = url; });
     else b.textContent = url;
   });
+
+  /* ── Speechmatics 실시간 ───────────────────────────────────────────
+     문서로 확인한 것만 쓴다:
+       wss://global.rt.speechmatics.com/v2?jwt=<임시키>   (브라우저는 헤더를 못 넣는다)
+       StartRecognition { audio_format:{type:"raw",encoding:"pcm_s16le",sample_rate},
+                          transcription_config:{ language:"ko", diarization:"speaker", ... } }
+       AddTranscript / AddPartialTranscript 의 results[].alternatives[].speaker 에 S1, S2...
+     긴 키를 그대로 쓰면 브라우저에 남는다. 임시키 서버가 생기면 smToken() 만 바꾸면 된다. */
+
+  var SM_WS = "wss://global.rt.speechmatics.com/v2";
+  var smWS = null, smCtx = null, smNode = null, smSrc = null, smStream = null;
+  var smMap = {}, smStarted = false, smSeq = 0;
+
+  function smKey() { try { return localStorage.getItem("smKey") || ""; } catch (e) { return ""; } }
+  function engine() { try { return localStorage.getItem("engine") || "web"; } catch (e) { return "web"; } }
+
+  // 임시키를 내주는 서버가 생기면 여기만 바꾼다. 지금은 가진 키를 그대로 쓴다.
+  function smToken() {
+    var ep = "";
+    try { ep = localStorage.getItem("smTokenUrl") || ""; } catch (e) {}
+    if (!ep) return Promise.resolve(smKey());
+    return fetch(ep, { method: "POST" }).then(function (r) { return r.json(); })
+      .then(function (j) { return j.key_value || j.jwt || j.token || ""; });
+  }
+
+  // 사람마다 하나의 자리. S1, S2 는 세션마다 달라지므로 들어오는 순서로 맞춘다.
+  function smPerson(label) {
+    if (smMap[label] && person(smMap[label])) return smMap[label];
+    var used = {};
+    Object.keys(smMap).forEach(function (k) { used[smMap[k]] = true; });
+    var room = inRoom();
+    for (var i = 0; i < room.length; i++) if (!used[room[i].id]) { smMap[label] = room[i].id; return room[i].id; }
+    var np = addPerson();
+    smMap[label] = np.id;
+    drawChips(); drawRoster();
+    return np.id;
+  }
+
+  // 말 조각을 사람별로 모은다. 같은 사람이 이어 말하면 한 덩어리.
+  var smLast = {};
+  function smAdd(label, text, final) {
+    if (!text) return;
+    var pid = smPerson(label), now = Date.now();
+    var e = smLast[pid];
+    if (!e || !entries.length || entries.indexOf(e.entry) < 0 ||
+        now - e.touch > MERGE_MS || now - e.open > BUBBLE_MS || e.entry.text.length > BUBBLE_CH) {
+      var en = { key: "s" + (smSeq++), pid: pid, text: "", conf: 1, startedAt: now - micStart, live: true };
+      entries.push(en);
+      e = smLast[pid] = { entry: en, fixed: "", open: now, touch: now };
+      trimEntries();
+    }
+    e.entry.text = e.fixed ? e.fixed + " " + text : text;
+    e.entry.live = !final;
+    e.touch = now;
+    if (final) e.fixed = e.entry.text;
+    render();
+  }
+
+  var smClosing = false;
+  function smStop() {
+    // onclose 가 다시 stopMic 을 부르고 그게 또 smStop 을 부른다. 한 번만 돈다.
+    if (smClosing) return;
+    smClosing = true;
+    var ws = smWS, node = smNode, src = smSrc, ctx = smCtx, st = smStream;
+    smWS = smNode = smSrc = smCtx = smStream = null;
+    smStarted = false; smMap = {}; smLast = {};
+    if (node) node.onaudioprocess = null;
+    if (ws) {
+      ws.onmessage = ws.onerror = ws.onclose = ws.onopen = null;
+      try { if (ws.readyState === 1) ws.send(JSON.stringify({ message: "EndOfStream", last_seq_no: 0 })); } catch (e) {}
+      try { ws.close(); } catch (e) {}
+    }
+    try { if (node) node.disconnect(); } catch (e) {}
+    try { if (src) src.disconnect(); } catch (e) {}
+    if (ctx && ctx.state !== "closed") { try { var pr = ctx.close(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
+    if (st) st.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    smClosing = false;
+  }
+
+  function startSM() {
+    if (!smKey() && !localStorage.getItem("smTokenUrl")) { micFail("키를 먼저 넣어주세요"); return; }
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } }).then(function (st) {
+      smStream = st;
+      smCtx = new (window.AudioContext || window.webkitAudioContext)();
+      var rate = smCtx.sampleRate;
+      return smToken().then(function (tok) {
+        if (!tok) throw new Error("no-key");
+        smWS = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(tok));
+        smWS.binaryType = "arraybuffer";
+
+        smWS.onopen = function () {
+          smWS.send(JSON.stringify({
+            message: "StartRecognition",
+            audio_format: { type: "raw", encoding: "pcm_s16le", sample_rate: 16000 },
+            transcription_config: {
+              language: "ko",
+              diarization: "speaker",
+              speaker_diarization_config: { max_speakers: 8 },
+              enable_partials: true,
+              max_delay: 1.5
+            }
+          }));
+        };
+
+        smWS.onmessage = function (ev) {
+          var m;
+          try { m = JSON.parse(ev.data); } catch (e) { return; }
+          if (m.message === "RecognitionStarted") {
+            smStarted = true; srFired = true; clearTimeout(srWatch);
+            document.getElementById("blocked").hidden = true;
+            micOn("받아쓰기 정지");
+            pump(rate);
+            return;
+          }
+          if (m.message === "Error") { micFail(m.reason || m.type || "오류"); smStop(); return; }
+          if (m.message !== "AddTranscript" && m.message !== "AddPartialTranscript") return;
+
+          // 낱말마다 화자가 붙는다. 같은 화자끼리 이어 붙여 한 번에 넣는다.
+          var rs = m.results || [], cur = null, buf = "";
+          for (var i = 0; i < rs.length; i++) {
+            var alt = (rs[i].alternatives || [])[0]; if (!alt) continue;
+            var sp = alt.speaker || "S1";
+            if (cur === null) cur = sp;
+            if (sp !== cur) { smAdd(cur, buf.trim(), m.message === "AddTranscript"); cur = sp; buf = ""; }
+            buf += (rs[i].type === "punctuation" ? "" : " ") + alt.content;
+          }
+          if (cur !== null) smAdd(cur, buf.trim(), m.message === "AddTranscript");
+        };
+
+        smWS.onerror = function () { micFail("연결하지 못했습니다"); };
+        smWS.onclose = function () { if (listening && !smClosing) stopMic(); };
+      });
+    }).catch(function (e) {
+      micFail(e && e.message === "no-key" ? "키를 확인해 주세요" : "마이크를 열 수 없습니다");
+      smStop();
+    });
+  }
+
+  // 마이크 소리를 16kHz 16비트로 바꿔 흘려보낸다
+  function pump(rate) {
+    smSrc = smCtx.createMediaStreamSource(smStream);
+    var SZ = 4096;
+    smNode = smCtx.createScriptProcessor ? smCtx.createScriptProcessor(SZ, 1, 1) : null;
+    if (!smNode) return;
+    var ratio = rate / 16000, carry = 0;
+    smNode.onaudioprocess = function (e) {
+      if (!smWS || smWS.readyState !== 1 || !smStarted) return;
+      var inp = e.inputBuffer.getChannelData(0);
+      var n = Math.floor((inp.length - carry) / ratio);
+      if (n <= 0) return;
+      var out = new Int16Array(n), pos = carry;
+      for (var i = 0; i < n; i++) {
+        var idx = Math.floor(pos), frac = pos - idx;
+        var a = inp[idx] || 0, b = inp[idx + 1] !== undefined ? inp[idx + 1] : a;
+        var v = a + (b - a) * frac;
+        out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+        pos += ratio;
+      }
+      carry = pos - inp.length;
+      if (carry < 0) carry = 0;
+      try { smWS.send(out.buffer); } catch (err) {}
+    };
+    smSrc.connect(smNode);
+    smNode.connect(smCtx.destination);
+  }
 
   /* ── 설정 ────────────────────────────────────────────────────────── */
 
@@ -1608,7 +1812,53 @@
     try { srT.start(); } catch (e) { cue.textContent = "시작할 수 없습니다: " + e.message; srT = null; btn.textContent = "음성 인식 시험"; }
   });
 
+  /* 받아쓰기 방식 */
+  function paintEngine() {
+    var e = engine();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-eng]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-eng") === e));
+    });
+    document.getElementById("smBox").hidden = e !== "sm";
+    document.getElementById("engCue").textContent = e === "sm"
+      ? "누가 말했는지 나눠줍니다. 인터넷과 키가 필요합니다."
+      : "기본은 공짜지만 누가 말했는지 못 나눕니다.";
+    document.getElementById("smKey").value = smKey();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-eng]"), function (b) {
+    b.addEventListener("click", function () {
+      if (listening) stopMic();
+      try { localStorage.setItem("engine", b.getAttribute("data-eng")); } catch (e) {}
+      paintEngine();
+    });
+  });
+  document.getElementById("smSave").addEventListener("click", function () {
+    var v = document.getElementById("smKey").value.trim();
+    try { localStorage.setItem("smKey", v); } catch (e) {}
+    document.getElementById("smCue").textContent = v ? "저장했습니다." : "키를 지웠습니다.";
+  });
+  document.getElementById("smTest").addEventListener("click", function () {
+    var cue = document.getElementById("smCue"), v = document.getElementById("smKey").value.trim();
+    if (!v) { cue.textContent = "키를 먼저 넣어주세요."; return; }
+    try { localStorage.setItem("smKey", v); } catch (e) {}
+    cue.textContent = "연결해 보는 중…";
+    var ws = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(v));
+    var done = false, t = setTimeout(function () { if (!done) { done = true; cue.textContent = "응답이 없습니다."; try { ws.close(); } catch (e) {} } }, 8000);
+    ws.onopen = function () {
+      ws.send(JSON.stringify({ message: "StartRecognition",
+        audio_format: { type: "raw", encoding: "pcm_s16le", sample_rate: 16000 },
+        transcription_config: { language: "ko", diarization: "speaker", enable_partials: true } }));
+    };
+    ws.onmessage = function (ev) {
+      if (done) return;
+      var m = {}; try { m = JSON.parse(ev.data); } catch (e) {}
+      if (m.message === "RecognitionStarted") { done = true; clearTimeout(t); cue.textContent = "연결됩니다. 이제 받아쓰기를 눌러보세요."; try { ws.close(); } catch (e) {} }
+      else if (m.message === "Error") { done = true; clearTimeout(t); cue.textContent = "거절당했습니다: " + (m.reason || m.type); try { ws.close(); } catch (e) {} }
+    };
+    ws.onerror = function () { if (!done) { done = true; clearTimeout(t); cue.textContent = "연결하지 못했습니다. 키를 확인해 주세요."; } };
+  });
+
   document.getElementById("openPanel").addEventListener("click", function () {
+    paintEngine();
     drawRoster(); probeStorage(); drawChecks(); panel.hidden = false; navPush("panel");
   });
   document.getElementById("closePanel").addEventListener("click", navBack);
