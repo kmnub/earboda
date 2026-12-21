@@ -221,12 +221,12 @@
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
   }
   .chips::-webkit-scrollbar { display: none; }
-  .chip { flex: 0 0 auto; display: flex; align-items: stretch; min-height: 44px; border-radius: 999px; overflow: hidden; border: 1.5px solid transparent; background: var(--c); color: var(--paper-2); }
+  .chip { flex: 0 0 auto; display: flex; align-items: stretch; min-height: calc(var(--read-size) * 1.22); border-radius: 999px; overflow: hidden; border: 1.5px solid transparent; background: var(--c); color: var(--paper-2); }
   .chip-name, .chip-eye { appearance: none; border: 0; background: transparent; color: inherit; font-family: var(--font); cursor: pointer; display: flex; align-items: center; }
-  .chip-name { font-size: 15px; font-weight: 600; padding: 0 12px 0 16px; white-space: nowrap; }
+  .chip-name { font-size: calc(var(--read-size) * .42); font-weight: 600; padding: 0 12px 0 16px; white-space: nowrap; }
   .chip-eye { position: relative; padding: 0 16px 0 12px; }
   .chip-eye::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1.5px; background: currentColor; opacity: .32; }
-  .chip-eye svg { width: 18px; height: 18px; }
+  .chip-eye svg { width: calc(var(--read-size) * .5); height: calc(var(--read-size) * .5); }
   .chip.nameless { background: transparent; border-color: var(--c); border-style: dashed; color: var(--c); }
   .chip.off { background: transparent; border-color: var(--rule); border-style: solid; color: var(--ink-3); }
   .chip.off .chip-name { text-decoration: line-through; }
@@ -279,11 +279,11 @@
   .nameplate {
     appearance: none; font-family: var(--font); display: inline-flex; align-items: center;
     background: var(--c); color: var(--paper-2); border: 0;
-    font-size: 14px; font-weight: 600; letter-spacing: -.01em;
+    font-size: calc(var(--read-size) * .39); font-weight: 600; letter-spacing: -.01em;
     border-radius: 999px; padding: 4px 12px; cursor: pointer;
   }
   .heads { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 8px; border: 1px solid currentColor; white-space: nowrap; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: calc(var(--read-size) * .33); font-weight: 600; border-radius: 999px; padding: 4px 8px; border: 1px solid currentColor; white-space: nowrap; }
   .badge.now { color: var(--live); background: var(--live-bg); }
   .badge.iffy { color: var(--warn); background: var(--warn-bg); }
   .badge.now i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
@@ -295,11 +295,11 @@
   .utt.unsure .said { color: var(--ink-2); font-weight: 500; }
   .utt.unsure .nameplate { background: transparent; color: var(--c); box-shadow: inset 0 0 0 1.5px var(--c); }
 
-  .folded { appearance: none; width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; background: transparent; border: 1px dashed var(--rule); border-radius: var(--r-box); padding: 12px 12px; font-family: var(--font); font-size: 14px; color: var(--ink-3); cursor: pointer; }
+  .folded { appearance: none; width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; background: transparent; border: 1px dashed var(--rule); border-radius: var(--r-box); padding: 12px 12px; font-family: var(--font); font-size: calc(var(--read-size) * .39); color: var(--ink-3); cursor: pointer; }
   .folded .n { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); background: var(--paper-sunk); border-radius: 999px; min-width: 24px; text-align: center; padding: 2px 8px; flex: 0 0 auto; }
 
   /* 귀가 안 들리면 '조용한 것'과 '앱이 멈춘 것'을 구분할 수 없다 */
-  .quiet { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--ink-3); font-size: 15px; font-weight: 500; }
+  .quiet { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px; color: var(--ink-3); font-size: calc(var(--read-size) * .42); font-weight: 500; }
   .quiet b { display: flex; gap: 4px; }
   .quiet b i { width: 8px; height: 8px; border-radius: 50%; background: var(--live); animation: breathe 2.4s ease-in-out infinite; }
   .quiet b i:nth-child(2) { animation-delay: .3s; }
@@ -320,6 +320,8 @@
   .sheet-top { display: flex; align-items: center; gap: 8px; }
   .sheet-top h2 { font-size: 16px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
   .sheet-top .nameplate { font-size: 16px; padding: 8px 16px; cursor: default; margin-right: auto; }
+  .panel .nameplate, .sheet .nameplate, .setup .nameplate { font-size: 16px; }
+  .panel .chip-name, .sheet .chip-name { font-size: 15px; }
   .sheet-top .x { appearance: none; border: 1px solid var(--rule); background: transparent; color: var(--ink-3); border-radius: var(--r-ctrl); width: 40px; height: 40px; font-size: 16px; cursor: pointer; flex: 0 0 auto; }
   .sheet input {
     font-size: 20px; font-weight: 600; font-family: var(--font);
@@ -438,6 +440,7 @@
     <div class="body">
       <h1>같이 말할 사람</h1>
       <p class="sub">이름을 넣고 목소리를 기억시키면 다음에도 그 이름으로 나옵니다.</p>
+      <p class="sub" id="setupVoiceWarn" hidden style="color:var(--warn)">아직 화자 구분이 연결되지 않아 목소리는 기억시킬 수 없습니다. 이름만 넣고 넘어가도 됩니다.</p>
       <div class="plist" id="setupPeople"></div>
       <div class="addrow">
         <input id="nameInput" type="text" maxlength="12" autocomplete="off" placeholder="이름">
@@ -651,7 +654,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-20";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-21";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -852,9 +855,9 @@
      40초짜리 음성을 들고 있을 이유가 없다. */
   function recordVoice(p, ui) {
     var WORDS = PHRASE.split(" ");
-    if (engine() !== "sm" || !smReady()) {
+    if (!smReady()) {
       ui.phase(1, WORDS, 0, "");
-      ui.cue("설정에서 화자 구분을 켜고 연결을 맞춰주세요");
+      ui.cue("아직 화자 구분이 연결되지 않아 목소리를 기억할 수 없습니다.");
       ui.done(false);
       return;
     }
@@ -2056,6 +2059,8 @@
   var curStep = 1;
   function showStep(n) {
     curStep = n;
+    // 그 사이 관리자가 연결을 맞췄을 수 있다. 단계를 열 때마다 다시 본다.
+    try { paintEnrollable(); drawSetupPeople(); } catch (e) {}
     for (var i = 1; i <= 5; i++) document.getElementById("s" + i).classList.toggle("on", i === n);
     var bars = document.getElementById("track").children;
     for (var j = 0; j < bars.length; j++) bars[j].classList.toggle("done", j < n);
@@ -2086,6 +2091,18 @@
 
   // 내 목소리 — 이게 없으면 내가 한 말도 모르는 사람으로 들어간다
   document.getElementById("meScript").textContent = PHRASE;
+
+  /* 연결이 없으면 등록이 안 된다. 버튼은 멀쩡해 보이는데 눌러도 아무 일이
+     없는 게 제일 나쁘다. 눌러보기 전에 말해 준다. */
+  function paintEnrollable() {
+    var ok = smReady();
+    var mr = document.getElementById("meRec");
+    mr.disabled = !ok;
+    document.getElementById("meCue").textContent = ok ? "" :
+      "아직 화자 구분이 연결되지 않아 목소리를 기억할 수 없습니다. 건너뛰어도 됩니다.";
+    var w = document.getElementById("setupVoiceWarn");
+    if (w) w.hidden = ok;
+  }
   var meRec = document.getElementById("meRec");
   meRec.addEventListener("click", function () {
     var m = me() || addPerson("나", { isMe: true });
@@ -2104,6 +2121,7 @@
 
   function drawSetupPeople() {
     setupPeople.textContent = "";
+    var canEnroll = smReady();
     people.filter(function (p) { return !p.isMe; }).forEach(function (p) {
       var row = document.createElement("div");
       row.className = "prow"; paint(row, p);
@@ -2118,10 +2136,11 @@
       rb.style.setProperty("--c", "var(--" + p.tone + ")");
       var has = p.spk && p.spk.length;
       rb.textContent = has ? "기억함" : "목소리 기억시키기";
+      rb.disabled = !canEnroll && !has;
       if (has) { rb.style.borderColor = "var(--live)"; rb.style.color = "var(--live)"; }
 
       var cue = document.createElement("div");
-      cue.style.cssText = "font-size:12.5px;color:var(--ink-3);text-align:right;min-width:0";
+      cue.style.cssText = "font-size:13px;color:var(--ink-3);line-height:1.5;margin:-4px 0 4px";
 
       rb.addEventListener("click", function () {
         rb.disabled = true;
@@ -2142,9 +2161,10 @@
         save(); drawSetupPeople();
       });
 
-      wrap.appendChild(cue); wrap.appendChild(rb); wrap.appendChild(x);
+      wrap.appendChild(rb); wrap.appendChild(x);
       row.appendChild(nm); row.appendChild(wrap);
       setupPeople.appendChild(row);
+      setupPeople.appendChild(cue);   // 줄 아래 한 줄로. 버튼 옆에 끼우면 안 보인다.
     });
   }
 
