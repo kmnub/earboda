@@ -648,7 +648,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-17";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-18";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -2177,6 +2177,14 @@
   /* ── 시작 ────────────────────────────────────────────────────────── */
 
   // #k=... 로 들어왔으면 키를 받아 넣고 주소에서 지운다 (기록에 남기지 않는다)
+  /* 옛 주소(GitHub Pages)에는 /api/token 이 없다. 거기서 열면 화자 구분이
+     깨지니 홈 화면에 남은 옛 아이콘도 새 주소로 보낸다. */
+  (function () {
+    if (location.hostname === "kmnub.github.io") {
+      location.replace("https://earboda.vercel.app/" + (location.hash || ""));
+    }
+  })();
+
   (function () {
     var h = location.hash || "";
     var m = /[#&]s=([^&]+)/.exec(h), old = /[#&]k=([^&]+)/.exec(h);
