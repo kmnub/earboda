@@ -361,6 +361,7 @@
   .sizer button:nth-of-type(2) { font-size: 16px; }
   .sizer button:nth-of-type(3) { font-size: 20px; }
   .hint { font-size: 12px; line-height: 1.6; color: var(--ink-3); word-break: keep-all; }
+  #authRow button { font-size: 15px; }
   #smBox input {
     width: 100%; font-size: 15px; font-family: var(--font);
     padding: 12px 14px; border-radius: var(--r-ctrl);
@@ -538,13 +539,21 @@
         <button data-eng="sm" aria-pressed="false">화자 구분</button>
       </div>
       <div id="smBox" hidden>
-        <input id="smKey" type="password" autocomplete="off" placeholder="Speechmatics API 키">
+        <div class="sizer" id="authRow" style="margin-bottom:8px">
+          <button data-auth="srv" aria-pressed="true">토큰 서버</button>
+          <button data-auth="key" aria-pressed="false">내 키 직접</button>
+        </div>
+        <div id="srvBox">
+          <input id="smUrl" type="url" autocomplete="off" placeholder="토큰 서버 주소">
+          <input id="smCode" type="password" autocomplete="off" placeholder="암호" style="margin-top:8px">
+        </div>
+        <input id="smKey" type="password" autocomplete="off" placeholder="Speechmatics API 키" hidden>
         <div class="pair" style="margin-top:8px">
           <button class="btn small" id="smSave">저장</button>
           <button class="btn small" id="smTest">연결 시험</button>
         </div>
         <button class="btn small" id="smLink" style="margin-top:8px">다른 기기에 보낼 링크 만들기</button>
-        <p class="hint" id="smCue">키는 이 기기에만 저장됩니다. 여러 기기에서 쓰려면 아래 링크를 만들어 보내세요.</p>
+        <p class="hint" id="smCue">토큰 서버를 쓰면 긴 키가 기기에 남지 않습니다. 아래 링크로 가족 기기에 한 번에 보내세요.</p>
       </div>
       <p class="hint" id="engCue">기본은 공짜지만 누가 말했는지 못 나눕니다.</p>
     </div>
@@ -635,7 +644,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-14";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-15";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -836,9 +845,9 @@
      40초짜리 음성을 들고 있을 이유가 없다. */
   function recordVoice(p, ui) {
     var WORDS = PHRASE.split(" ");
-    if (engine() !== "sm" || (!smKey() && !localStorage.getItem("smTokenUrl"))) {
+    if (engine() !== "sm" || !smReady()) {
       ui.phase(1, WORDS, 0, "");
-      ui.cue("설정에서 화자 구분을 켜고 키를 넣어주세요");
+      ui.cue("설정에서 화자 구분을 켜고 연결을 맞춰주세요");
       ui.done(false);
       return;
     }
@@ -973,7 +982,7 @@
         ws.onclose = function () { if (alive && !started) fail("연결이 끊겼습니다"); };
       });
     }).catch(function (e) {
-      fail(e && e.message === "no-key" ? "키를 확인해 주세요" : "마이크를 열 수 없습니다");
+      fail(smErr(e));
     });
   }
 
@@ -1467,16 +1476,39 @@
   var smWS = null, smCtx = null, smNode = null, smSrc = null, smStream = null;
   var smMap = {}, smStarted = false, smSeq = 0;
 
+  function smErr(e) {
+    var m = e && e.message;
+    if (m === "bad-code") return "암호가 다릅니다";
+    if (m === "no-key") return "설정에서 연결을 맞춰주세요";
+    if (m && m.indexOf("srv-") === 0) return "토큰 서버가 응답하지 않습니다 (" + m.slice(4) + ")";
+    return "마이크를 열 수 없습니다";
+  }
   function smKey() { try { return localStorage.getItem("smKey") || ""; } catch (e) { return ""; } }
   function engine() { try { return localStorage.getItem("engine") || "web"; } catch (e) { return "web"; } }
 
-  // 임시키를 내주는 서버가 생기면 여기만 바꾼다. 지금은 가진 키를 그대로 쓴다.
+  function smUrl() { try { return localStorage.getItem("smUrl") || ""; } catch (e) { return ""; } }
+  function smCode() { try { return localStorage.getItem("smCode") || ""; } catch (e) { return ""; } }
+  function smAuth() { try { return localStorage.getItem("smAuth") || "srv"; } catch (e) { return "srv"; } }
+  function smReady() { return smAuth() === "srv" ? !!smUrl() : !!smKey(); }
+
+  /* 긴 키는 서버에만 둔다. 기기는 몇 분짜리 임시키만 받아 쓴다.
+     키를 바꿔야 하면 관리자가 서버 한 곳만 고치면 된다. */
   function smToken() {
-    var ep = "";
-    try { ep = localStorage.getItem("smTokenUrl") || ""; } catch (e) {}
-    if (!ep) return Promise.resolve(smKey());
-    return fetch(ep, { method: "POST" }).then(function (r) { return r.json(); })
-      .then(function (j) { return j.key_value || j.jwt || j.token || ""; });
+    if (smAuth() !== "srv") return Promise.resolve(smKey());
+    var ep = smUrl();
+    if (!ep) return Promise.reject(new Error("no-key"));
+    return fetch(ep, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: smCode() })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.error === "bad-code" ? "bad-code" : "srv-" + r.status);
+        var k = j.key_value || j.jwt || j.token || "";
+        if (!k) throw new Error("no-key");
+        return k;
+      });
+    });
   }
 
   // 등록해 둔 사람을 이름표와 함께 넘긴다 (식별자는 한 세션에 50개까지)
@@ -1551,7 +1583,7 @@
   }
 
   function startSM() {
-    if (!smKey() && !localStorage.getItem("smTokenUrl")) { micFail("키를 먼저 넣어주세요"); return; }
+    if (!smReady()) { micFail("설정에서 연결을 먼저 맞춰주세요"); return; }
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } }).then(function (st) {
       smStream = st;
       smCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1605,7 +1637,7 @@
         smWS.onclose = function () { if (listening && !smClosing) stopMic(); };
       });
     }).catch(function (e) {
-      micFail(e && e.message === "no-key" ? "키를 확인해 주세요" : "마이크를 열 수 없습니다");
+      micFail(smErr(e));
       smStop();
     });
   }
@@ -1873,9 +1905,9 @@
     });
     document.getElementById("smBox").hidden = e !== "sm";
     document.getElementById("engCue").textContent = e === "sm"
-      ? "누가 말했는지 나눠줍니다. 인터넷과 키가 필요합니다."
+      ? "누가 말했는지 나눠줍니다. 인터넷이 필요합니다."
       : "기본은 공짜지만 누가 말했는지 못 나눕니다.";
-    document.getElementById("smKey").value = smKey();
+    if (e === "sm") paintAuth();
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-eng]"), function (b) {
     b.addEventListener("click", function () {
@@ -1884,19 +1916,46 @@
       paintEngine();
     });
   });
+  function paintAuth() {
+    var a = smAuth();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-auth]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-auth") === a));
+    });
+    document.getElementById("srvBox").hidden = a !== "srv";
+    document.getElementById("smKey").hidden = a === "srv";
+    document.getElementById("smUrl").value = smUrl();
+    document.getElementById("smCode").value = smCode();
+    document.getElementById("smKey").value = smKey();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-auth]"), function (b) {
+    b.addEventListener("click", function () {
+      if (listening) stopMic();
+      try { localStorage.setItem("smAuth", b.getAttribute("data-auth")); } catch (e) {}
+      paintAuth();
+    });
+  });
+  function saveAuth() {
+    try {
+      localStorage.setItem("smUrl", document.getElementById("smUrl").value.trim());
+      localStorage.setItem("smCode", document.getElementById("smCode").value.trim());
+      localStorage.setItem("smKey", document.getElementById("smKey").value.trim());
+    } catch (e) {}
+  }
   document.getElementById("smSave").addEventListener("click", function () {
-    var v = document.getElementById("smKey").value.trim();
-    try { localStorage.setItem("smKey", v); } catch (e) {}
-    document.getElementById("smCue").textContent = v ? "저장했습니다." : "키를 지웠습니다.";
+    saveAuth();
+    document.getElementById("smCue").textContent = smReady() ? "저장했습니다." : "빈 칸이 있습니다.";
   });
   // 가족 기기마다 긴 키를 손으로 넣게 할 수는 없다. 링크 한 번이면 끝나게 한다.
   // 키가 대화 기록에 남는 것은 감수한다 — 저장소가 공개라 페이지에는 넣을 수 없다.
   document.getElementById("smLink").addEventListener("click", function () {
     var b = this, cue = document.getElementById("smCue");
-    var v = document.getElementById("smKey").value.trim();
-    if (!v) { cue.textContent = "키를 먼저 넣어주세요."; return; }
-    try { localStorage.setItem("smKey", v); } catch (e) {}
-    var url = location.origin + location.pathname + "#k=" + encodeURIComponent(v);
+    saveAuth();
+    if (!smReady()) { cue.textContent = "빈 칸이 있습니다."; return; }
+    var cfg = smAuth() === "srv"
+      ? { a: "srv", u: smUrl(), c: smCode() }
+      : { a: "key", k: smKey() };
+    var url = location.origin + location.pathname + "#s=" +
+      encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))));
     var ok = function () { b.textContent = "복사했습니다 — 가족에게 보내세요"; setTimeout(function () { b.textContent = "다른 기기에 보낼 링크 만들기"; }, 3000); };
     if (navigator.share) { navigator.share({ text: url }).then(ok).catch(function () {}); return; }
     if (navigator.clipboard) { navigator.clipboard.writeText(url).then(ok).catch(function () { cue.textContent = url; }); return; }
@@ -1904,9 +1963,15 @@
   });
 
   document.getElementById("smTest").addEventListener("click", function () {
-    var cue = document.getElementById("smCue"), v = document.getElementById("smKey").value.trim();
-    if (!v) { cue.textContent = "키를 먼저 넣어주세요."; return; }
-    try { localStorage.setItem("smKey", v); } catch (e) {}
+    var cue = document.getElementById("smCue");
+    saveAuth();
+    if (!smReady()) { cue.textContent = "빈 칸이 있습니다."; return; }
+    cue.textContent = smAuth() === "srv" ? "토큰을 받아오는 중…" : "연결해 보는 중…";
+    smToken().then(function (tok) { probe(tok, cue); })
+             .catch(function (e) { cue.textContent = smErr(e); });
+  });
+
+  function probe(v, cue) {
     cue.textContent = "연결해 보는 중…";
     var ws = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(v));
     var done = false, t = setTimeout(function () { if (!done) { done = true; cue.textContent = "응답이 없습니다."; try { ws.close(); } catch (e) {} } }, 8000);
@@ -1921,8 +1986,8 @@
       if (m.message === "RecognitionStarted") { done = true; clearTimeout(t); cue.textContent = "연결됩니다. 이제 받아쓰기를 눌러보세요."; try { ws.close(); } catch (e) {} }
       else if (m.message === "Error") { done = true; clearTimeout(t); cue.textContent = "거절당했습니다: " + (m.reason || m.type); try { ws.close(); } catch (e) {} }
     };
-    ws.onerror = function () { if (!done) { done = true; clearTimeout(t); cue.textContent = "연결하지 못했습니다. 키를 확인해 주세요."; } };
-  });
+    ws.onerror = function () { if (!done) { done = true; clearTimeout(t); cue.textContent = "연결하지 못했습니다."; } };
+  }
 
   document.getElementById("openPanel").addEventListener("click", function () {
     paintEngine();
@@ -2063,13 +2128,27 @@
 
   // #k=... 로 들어왔으면 키를 받아 넣고 주소에서 지운다 (기록에 남기지 않는다)
   (function () {
-    var m = /[#&]k=([^&]+)/.exec(location.hash || "");
-    if (!m) return;
+    var h = location.hash || "";
+    var m = /[#&]s=([^&]+)/.exec(h), old = /[#&]k=([^&]+)/.exec(h);
     try {
-      localStorage.setItem("smKey", decodeURIComponent(m[1]));
-      localStorage.setItem("engine", "sm");
+      if (m) {
+        var cfg = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+        if (cfg.a === "srv" && cfg.u) {
+          localStorage.setItem("smAuth", "srv");
+          localStorage.setItem("smUrl", cfg.u);
+          localStorage.setItem("smCode", cfg.c || "");
+        } else if (cfg.k) {
+          localStorage.setItem("smAuth", "key");
+          localStorage.setItem("smKey", cfg.k);
+        }
+        localStorage.setItem("engine", "sm");
+      } else if (old && old[1]) {           // 옛 링크
+        localStorage.setItem("smAuth", "key");
+        localStorage.setItem("smKey", decodeURIComponent(old[1]));
+        localStorage.setItem("engine", "sm");
+      }
     } catch (e) {}
-    try { history.replaceState(null, "", location.pathname); } catch (e) { location.hash = ""; }
+    if (m || old) { try { history.replaceState(null, "", location.pathname); } catch (e) { location.hash = ""; } }
   })();
 
   var done = false;
