@@ -645,7 +645,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-23";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-24";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1264,10 +1264,16 @@
       var why = document.getElementById("blockedWhy");
       var copy = document.getElementById("copyUrl");
 
-      if (IS_IOS && standalone()) {
+      if (engine() === "sm") {
+        // 화자 구분은 브라우저의 음성 인식을 쓰지 않는다. 애플이 막은 것과
+        // 무관하므로 설치본이라고 해서 안 될 이유가 없다 — 느린 건 연결이다.
+        what.textContent = "아직 연결되지 않았습니다";
+        why.textContent = "인터넷이 느리거나 끊겼을 수 있습니다. 잠시 기다렸다가 다시 눌러주세요.";
+        copy.hidden = true;
+      } else if (IS_IOS && standalone()) {
         // 애플이 홈 화면에 추가한 웹앱에서 음성 인식을 막아두었다 (WebKit 225298)
         what.textContent = "홈 화면 앱에서는 받아쓰기가 안 됩니다";
-        why.textContent = "아이폰은 설치한 웹앱에서 음성 인식을 막아두었습니다. 사파리로 열면 됩니다.";
+        why.textContent = "아이폰은 설치한 웹앱에서 음성 인식을 막아두었습니다. 사파리로 열거나, 설정에서 화자 구분을 켜면 설치본에서도 됩니다.";
         copy.hidden = false;
       } else if (navigator.onLine === false) {
         what.textContent = "인터넷이 없습니다";
