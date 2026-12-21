@@ -586,7 +586,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-5";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-6";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -615,19 +615,55 @@
     return base + " " + n;
   }
   function save() { try { localStorage.setItem("people", JSON.stringify(people)); } catch (e) {} }
+  /* 저장본은 깨질 수 있다. 백업 파일로도 들어오고, 옛 판이 남기도 한다.
+     앱이 죽지 않는 것만으로는 부족하다 — 쓸 수 있는 꼴로 손봐서 쓴다. */
+  function normalize() {
+    var seen = {};
+    people = people.filter(function (p) {
+      if (!p || typeof p !== "object" || !p.id) return false;
+      if (seen[p.id]) return false;                       // 같은 id 두 사람은 서로를 가린다
+      seen[p.id] = true;
+      return true;
+    });
+
+    var meFound = false, names = {};
+    people.forEach(function (p) {
+      if (typeof p.name !== "string" || !p.name.trim()) p.name = nextName();
+      p.name = String(p.name).slice(0, 24);
+      if (names[p.name]) {                                 // 같은 이름은 자막에서 구분이 안 된다
+        var n = 2; while (names[p.name + " " + n]) n++;
+        p.name = p.name + " " + n;
+      }
+      names[p.name] = true;
+      if (p.on !== false) p.on = true;
+      if (p.inRoom !== false) p.inRoom = true;
+      if (p.isMe) {
+        if (meFound) p.isMe = false;                       // '나' 가 둘이면 둘째는 지울 수도 없다
+        else { meFound = true; p.inRoom = true; }          // 나는 늘 자리에 있다
+      }
+      if (x_tone(p.tone) < 0) p.tone = null;
+    });
+    // 색은 자리에 있는 사람끼리 안 겹치게 다시 준다
+    people.forEach(function (p) { if (!p.tone) p.tone = freeTone(p); });
+  }
+  function x_tone(t) { return TONES.indexOf(t); }
+
   function load() {
     try {
       var r = localStorage.getItem("people"); if (!r) return false;
-      var p = JSON.parse(r); if (!p || !p.length) return false;
+      var p = JSON.parse(r);
+      if (!p || !Array.isArray(p) || !p.length) return false;
       people = p;
       p.forEach(function (x) {
-        if (x.inRoom === undefined) x.inRoom = true;          // 옛 저장본
-        if (x.isMe && x.name === "어르신") x.name = "나";      // 쓰는 사람을 노인으로 못박지 않는다
-        var n = parseInt(String(x.id).replace(/\D/g, ""), 10);
+        if (x && x.isMe && x.name === "어르신") x.name = "나";   // 쓰는 사람을 노인으로 못박지 않는다
+        var n = parseInt(String(x && x.id).replace(/\D/g, ""), 10);
         if (n >= pidSeq) pidSeq = n + 1;
       });
+      normalize();
+      if (!people.length) { people = []; return false; }
+      save();
       return true;
-    } catch (e) { return false; }
+    } catch (e) { people = []; return false; }
   }
   // 색은 8개뿐이다. 보관함 전체가 아니라 '지금 대화 중인 사람' 끼리만
   // 안 겹치면 된다 — 보관함에 20명이 있어도 자리에 8명 이하면 괜찮다.
@@ -1188,6 +1224,8 @@
   }
 
   function play(script) {
+    // 마이크가 켜진 채로 예시를 틀면 둘이 같은 화면에 섞여 들어온다
+    if (listening) { wantMic = false; try { rec.stop(); } catch (e) {} }
     stopAll(); entries = []; trimmed = false; playing = true; panel.hidden = true; render();
     var last = 0;
     script.forEach(function (line) {
@@ -1274,6 +1312,7 @@
     };
 
     rec.onresult = function (ev) {
+      if (playing) return;          // 예시를 트는 중이면 마이크 결과는 버린다
       var now = Date.now();
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var txt = ev.results[i][0].transcript.trim();
@@ -1450,13 +1489,14 @@
       var data;
       try { data = JSON.parse(String(r.result)); } catch (e) { cue("읽을 수 없는 파일입니다"); return; }
       if (!data || data.app !== "earboda" || !data.people) { cue("EARBODA 백업 파일이 아닙니다"); return; }
-      people = data.people;
+      people = Array.isArray(data.people) ? data.people : [];
       pidSeq = 0;
       people.forEach(function (x) {
-        if (x.inRoom === undefined) x.inRoom = true;
-        var n = parseInt(String(x.id).replace(/\D/g, ""), 10);
+        var n = parseInt(String(x && x.id).replace(/\D/g, ""), 10);
         if (n >= pidSeq) pidSeq = n + 1;
       });
+      normalize();
+      if (!me()) addPerson("나", { isMe: true });
       save();
       var vs = data.voices || {};
       var jobs = Object.keys(vs).map(function (id) {
