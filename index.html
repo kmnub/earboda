@@ -420,6 +420,11 @@
         <div class="cue" id="meCue"></div>
       </div>
       <button class="btn tone" id="meRec" style="--c:var(--t1)">내 목소리 기억시키기</button>
+      <!-- 설치본에는 주소창이 없다. 받은 설정 링크를 넣을 곳이 필요하다. -->
+      <div class="addrow" id="linkRow" hidden>
+        <input id="linkInput" type="text" autocomplete="off" placeholder="받은 설정 링크 붙여넣기">
+        <button id="linkBtn" aria-label="연결">연결</button>
+      </div>
     </div>
     <div class="deck">
       <button class="btn primary" data-go="4">다음</button>
@@ -645,7 +650,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-24";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-25";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1758,6 +1763,44 @@
   var OK = '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   var NO = '<svg class="no" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   var micChecked = null;
+  /* 설정 링크를 읽어 심는다. 주소로 들어올 때도, 손으로 붙여넣을 때도 쓴다.
+     탭과 설치본은 저장소가 달라 링크가 설치본으로 넘어오지 않는다. 설치본에는
+     주소창이 없으니 붙여넣는 길이 없으면 영영 연결할 수 없다. */
+  function applyLink(text) {
+    text = (text || "").trim();
+    if (!text) return false;
+    var m = /[#&?]s=([^&\s]+)/.exec(text), old = /[#&?]k=([^&\s]+)/.exec(text);
+    try {
+      if (m) {
+        var cfg = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+        if (cfg.a === "srv") {
+          localStorage.setItem("smAuth", "srv");
+          if (cfg.u) localStorage.setItem("smUrl", cfg.u);
+          localStorage.setItem("smCode", cfg.c || "");
+        } else if (cfg.k) {
+          localStorage.setItem("smAuth", "key");
+          localStorage.setItem("smKey", cfg.k);
+        } else return false;
+        localStorage.setItem("engine", "sm");
+        return true;
+      }
+      if (old && old[1]) {                         // 옛 링크
+        localStorage.setItem("smAuth", "key");
+        localStorage.setItem("smKey", decodeURIComponent(old[1]));
+        localStorage.setItem("engine", "sm");
+        return true;
+      }
+      // 링크가 아니라 암호만 받은 경우. 주소는 같은 곳이니 암호만 있으면 된다.
+      if (!/[\s\/]/.test(text) && text.length >= 6 && text.length <= 64) {
+        localStorage.setItem("smAuth", "srv");
+        localStorage.setItem("smCode", text);
+        localStorage.setItem("engine", "sm");
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function standalone() {
     return window.navigator.standalone === true ||
            (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
@@ -1886,7 +1929,7 @@
     b.addEventListener("click", function () {
       if (listening) stopMic();
       try { localStorage.setItem("smAuth", b.getAttribute("data-auth")); } catch (e) {}
-      paintAuth();
+      paintEngine(); paintAuth();
     });
   });
   function saveAuth() {
@@ -1897,6 +1940,14 @@
     } catch (e) {}
   }
   document.getElementById("smSave").addEventListener("click", function () {
+    // 암호 칸에 설정 링크를 통째로 붙여넣는 쪽이 자연스럽다. 그것도 받는다.
+    var box = document.getElementById("smCode");
+    if (/[#&?][sk]=/.test(box.value) && applyLink(box.value)) {
+      box.value = "";
+      paintEngine(); paintAuth();
+      document.getElementById("smCue").textContent = "링크를 읽어 연결했습니다.";
+      return;
+    }
     saveAuth();
     document.getElementById("smCue").textContent = smReady() ? "저장했습니다." : "암호를 넣어주세요.";
   });
@@ -2037,7 +2088,25 @@
       "아직 화자 구분이 연결되지 않아 목소리를 기억할 수 없습니다. 건너뛰어도 됩니다.";
     var w = document.getElementById("setupVoiceWarn");
     if (w) w.hidden = ok;
+    var row = document.getElementById("linkRow");
+    if (row) row.hidden = ok;
   }
+
+  (function () {
+    var inp = document.getElementById("linkInput"), btn = document.getElementById("linkBtn");
+    if (!inp || !btn) return;
+    function go() {
+      if (!applyLink(inp.value)) {
+        document.getElementById("meCue").textContent = "링크를 알아보지 못했습니다. 다시 복사해 주세요.";
+        return;
+      }
+      inp.value = "";
+      paintEnrollable();
+      document.getElementById("meCue").textContent = "연결됐습니다. 이제 목소리를 기억시킬 수 있습니다.";
+    }
+    btn.addEventListener("click", go);
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  })();
   var meRec = document.getElementById("meRec");
   meRec.addEventListener("click", function () {
     var m = me() || addPerson("나", { isMe: true });
@@ -2144,26 +2213,9 @@
 
   (function () {
     var h = location.hash || "";
-    var m = /[#&]s=([^&]+)/.exec(h), old = /[#&]k=([^&]+)/.exec(h);
-    try {
-      if (m) {
-        var cfg = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
-        if (cfg.a === "srv") {
-          localStorage.setItem("smAuth", "srv");
-          if (cfg.u) localStorage.setItem("smUrl", cfg.u);
-          localStorage.setItem("smCode", cfg.c || "");
-        } else if (cfg.k) {
-          localStorage.setItem("smAuth", "key");
-          localStorage.setItem("smKey", cfg.k);
-        }
-        localStorage.setItem("engine", "sm");
-      } else if (old && old[1]) {           // 옛 링크
-        localStorage.setItem("smAuth", "key");
-        localStorage.setItem("smKey", decodeURIComponent(old[1]));
-        localStorage.setItem("engine", "sm");
-      }
-    } catch (e) {}
-    if (m || old) { try { history.replaceState(null, "", location.pathname); } catch (e) { location.hash = ""; } }
+    if (applyLink(h)) {
+      try { history.replaceState(null, "", location.pathname); } catch (e) { location.hash = ""; }
+    }
   })();
 
   var done = false;
@@ -2208,7 +2260,7 @@
       if (hits >= 5) {
         hits = 0;
         box.hidden = false;
-        paintAuth();
+        paintEngine(); paintAuth();
         drawChecks();
         box.scrollIntoView({ behavior: "smooth", block: "start" });
       }
