@@ -135,15 +135,6 @@
   }
   .step-btn:disabled { opacity: .35; cursor: default; }
 
-  .state-box {
-    display: flex; align-items: center; gap: 12px;
-    border: 1.5px solid var(--rule); border-radius: var(--r-box);
-    padding: 16px; font-size: 16px; font-weight: 600; color: var(--ink-2); word-break: keep-all;
-  }
-  .state-box.ok { border-color: var(--live); background: var(--live-bg); color: var(--live); }
-  .state-box.bad { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); font-weight: 500; font-size: 15px; line-height: 1.5; }
-  .state-box svg { width: 18px; height: 18px; flex: 0 0 auto; }
-
   /* ── 목소리 녹음 — 안내는 녹음할 때만 펼친다 ───────────────────────── */
   .rec { display: grid; gap: 8px; }
   .rec .script {
@@ -654,7 +645,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-21";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-23";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -710,6 +701,10 @@
         else { meFound = true; p.inRoom = true; }          // 나는 늘 자리에 있다
       }
       if (x_tone(p.tone) < 0) p.tone = null;
+      p.spk = Array.isArray(p.spk)
+        ? p.spk.filter(function (v) { return typeof v === "string" && v; }).slice(0, 3)
+        : [];
+      if (typeof p.voiceAt !== "number" || !isFinite(p.voiceAt) || p.voiceAt <= 0) delete p.voiceAt;
     });
     // 색은 자리에 있는 사람끼리 안 겹치게 다시 준다
     people.forEach(function (p) { if (!p.tone) p.tone = freeTone(p); });
@@ -751,7 +746,7 @@
     opts = opts || {};
     var p = {
       id: "p" + (pidSeq++), name: name ? uniqueName(name, null) : nextName(), tone: opts.isMe ? "t4" : freeTone(null),
-      on: true, enrolled: false, inRoom: opts.inRoom !== false, isMe: !!opts.isMe
+      on: true, inRoom: opts.inRoom !== false, isMe: !!opts.isMe
     };
     people.push(p); save(); return p;
   }
@@ -766,64 +761,15 @@
 
   /* ── 목소리 녹음 — 한 군데서만 구현해 두 화면이 같이 쓴다 ─────────── */
 
-  /* ── 목소리 보관 — 실제 소리를 IndexedDB 에 둔다 ────────────────────
-     localStorage 에는 이름·색만, 소리는 용량이 커서 여기 따로 담는다. */
-  var DBC = null;
-  function db() {
-    return new Promise(function (res, rej) {
-      if (DBC) return res(DBC);
-      if (!window.indexedDB) return rej(new Error("no-idb"));
-      var r = indexedDB.open("earboda", 2);
-      r.onupgradeneeded = function () {
-        var d = r.result;
-        if (!d.objectStoreNames.contains("voices")) d.createObjectStore("voices");
-      };
-      r.onsuccess = function () {
-        var d = r.result;
-        // 다른 경로로 스토어 없는 DB 가 만들어졌을 수 있다. 그러면 올려서 다시 만든다.
-        if (!d.objectStoreNames.contains("voices")) {
-          var v = d.version + 1; d.close();
-          var r2 = indexedDB.open("earboda", v);
-          r2.onupgradeneeded = function () {
-            var d2 = r2.result;
-            if (!d2.objectStoreNames.contains("voices")) d2.createObjectStore("voices");
-          };
-          r2.onsuccess = function () { DBC = r2.result; res(DBC); };
-          r2.onerror = function () { rej(r2.error); };
-          return;
-        }
-        DBC = d; res(d);
-      };
-      r.onerror = function () { rej(r.error); };
-    });
-  }
-  function dbPut(id, val) {
-    return db().then(function (d) { return new Promise(function (res, rej) {
-      var t = d.transaction("voices", "readwrite").objectStore("voices").put(val, id);
-      t.onsuccess = function () { res(); }; t.onerror = function () { rej(t.error); };
-    }); });
-  }
-  function dbGet(id) {
-    return db().then(function (d) { return new Promise(function (res, rej) {
-      var t = d.transaction("voices", "readonly").objectStore("voices").get(id);
-      t.onsuccess = function () { res(t.result || null); }; t.onerror = function () { rej(t.error); };
-    }); });
-  }
-  function dbDel(id) {
-    return db().then(function (d) { return new Promise(function (res) {
-      var t = d.transaction("voices", "readwrite").objectStore("voices").delete(id);
-      t.onsuccess = t.onerror = function () { res(); };
-    }); }).catch(function () {});
-  }
   // 브라우저가 저장소를 함부로 지우지 않게 요청해 둔다 (받아줄지는 브라우저가 정한다)
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 
-  function recMime() {
-    var want = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
-    if (!window.MediaRecorder) return "";
-    for (var i = 0; i < want.length; i++) if (MediaRecorder.isTypeSupported(want[i])) return want[i];
-    return "";
-  }
+  /* 옛 판은 40초짜리 소리를 IndexedDB 에 담았다. 지금은 화자 식별자만
+     쓰므로 그 소리는 아무 데도 안 쓰인다. 한 번 지우고 끝낸다. */
+  try { if (window.indexedDB) indexedDB.deleteDatabase("earboda"); } catch (e) {}
+
+  // 등록됐는지는 화자 식별자가 있는지로만 판단한다. 깃발을 따로 두면 어긋난다.
+  function hasVoice(p) { return !!(p && p.spk && p.spk.length); }
   function kb(n) { return n < 1024 ? n + "B" : Math.round(n / 1024) + "KB"; }
   function dayLabel(ts) {
     var d = new Date(ts);
@@ -892,8 +838,7 @@
         ui.done(false); return;
       }
       p.spk = best.speaker_identifiers.slice(0, 3);
-      p.enrolled = true; p.voiceAt = Date.now(); p.voiceSec = Math.round((Date.now() - t0) / 1000);
-      delete p.voiceSize;
+      p.voiceAt = Date.now();
       save();
       ui.cue("목소리를 기억했습니다");
       ui.done(true);
@@ -1180,8 +1125,8 @@
       var nm = document.createElement("span");
       nm.className = "nm"; nm.textContent = p.name;
       var meta = document.createElement("span");
-      meta.className = "meta" + (p.enrolled ? " ok" : "");
-      meta.textContent = p.enrolled ? "목소리 있음" : "목소리 없음";
+      meta.className = "meta" + (hasVoice(p) ? " ok" : "");
+      meta.textContent = hasVoice(p) ? "목소리 있음" : "목소리 없음";
       row.appendChild(nm); row.appendChild(meta);
       row.addEventListener("click", function () {
         joinRoom(p); drawChips(); drawRosterPick(); drawRoster();
@@ -1233,7 +1178,7 @@
     recBtn.disabled = false;
     guide.hidden = true;
     document.getElementById("guideScript").textContent = PHRASE;
-    document.getElementById("guideMeter").style.width = p.enrolled ? "100%" : "0%";
+    document.getElementById("guideMeter").style.width = hasVoice(p) ? "100%" : "0%";
     leaveBtn.hidden = !p.inRoom || !!p.isMe;   // 나는 내 자리를 뜨지 않는다
     document.getElementById("sheetDel").hidden = !!p.isMe;
     paintEye();
@@ -1276,7 +1221,6 @@
   });
   document.getElementById("sheetDel").addEventListener("click", function () {
     if (!current) return;
-    dbDel(current.id);
     people = people.filter(function (p) { return p.id !== current.id; });
     entries = entries.filter(function (e) { return e.pid !== current.id; });
     save(); drawChips(); drawRoster(); render(); closeSheet();
@@ -1532,7 +1476,7 @@
   function knownSpeakers() {
     var cfg = { speaker_sensitivity: 0.45 }, list = [], n = 0;
     people.forEach(function (p) {
-      if (!p.spk || !p.spk.length || !p.inRoom) return;
+      if (!hasVoice(p) || !p.inRoom) return;
       var ids = p.spk.slice(0, Math.max(0, Math.min(3, 50 - n)));
       if (!ids.length) return;
       n += ids.length;
@@ -1542,6 +1486,7 @@
     return cfg;
   }
 
+  var SPARE_NAME = "다른 목소리";
   // 이름으로 보낸 라벨이 그대로 돌아오면 그 사람이다. 모르는 목소리는 S1, S2 로 온다.
   function smPerson(label) {
     if (smMap[label] && person(smMap[label])) return smMap[label];
@@ -1551,7 +1496,20 @@
     var used = {};
     Object.keys(smMap).forEach(function (k) { used[smMap[k]] = true; });
     var room = inRoom();
-    for (var i = 0; i < room.length; i++) if (!used[room[i].id]) { smMap[label] = room[i].id; return room[i].id; }
+    // 목소리를 기억시킨 사람은 제 이름표를 달고 돌아온다. S1 같은 라벨로
+    // 왔다는 건 그 사람이 아니라는 뜻이다 — 빈자리로 쳐서는 안 된다.
+    for (var i = 0; i < room.length; i++) {
+      if (!used[room[i].id] && !hasVoice(room[i])) { smMap[label] = room[i].id; return room[i].id; }
+    }
+    // 자리는 색 수만큼만. 마지막 한 칸은 몰아넣을 자리로 남긴다.
+    if (room.length >= TONES.length - 1) {
+      var spare = null;
+      for (var j = 0; j < people.length; j++) if (people[j].name === SPARE_NAME) { spare = people[j]; break; }
+      if (!spare) spare = addPerson(SPARE_NAME);
+      else if (!spare.inRoom) { joinRoom(spare); drawChips(); drawRoster(); }
+      smMap[label] = spare.id;
+      return spare.id;
+    }
     var np = addPerson();
     smMap[label] = np.id;
     drawChips(); drawRoster();
@@ -1725,8 +1683,8 @@
       var nm = document.createElement("span");
       nm.className = "nm"; nm.textContent = p.name;
       var meta = document.createElement("span");
-      meta.className = "meta" + (p.enrolled ? " ok" : "");
-      meta.textContent = (p.spk && p.spk.length)
+      meta.className = "meta" + (hasVoice(p) ? " ok" : "");
+      meta.textContent = hasVoice(p)
         ? "목소리 기억함" + (p.voiceAt ? " · " + dayLabel(p.voiceAt) : "")
         : "목소리 없음";
       row.appendChild(nm); row.appendChild(meta);
@@ -1740,49 +1698,25 @@
 
   /* ── 백업 — 사파리가 7일 만에 저장소를 지워도 되살릴 수 있게 ────── */
 
-  function blobToB64(b) {
-    return new Promise(function (res) {
-      var r = new FileReader();
-      r.onloadend = function () { res(String(r.result).split(",")[1] || ""); };
-      r.readAsDataURL(b);
-    });
-  }
-  function b64ToBlob(b64, type) {
-    var bin = atob(b64), u = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return new Blob([u], { type: type || "audio/webm" });
-  }
   function cue(t) { document.getElementById("backupCue").textContent = t; }
 
   document.getElementById("expBtn").addEventListener("click", function () {
-    cue("모으는 중…");
-    // 사람 목록에 화자 식별자가 들어 있어 그대로 옮기면 된다.
-    // 옛 판에서 담아둔 음성 파일이 있으면 같이 실어 보낸다.
-    var out = { app: "earboda", v: 2, at: Date.now(), people: people, voices: {} };
-    var jobs = people.map(function (p) {
-      return dbGet(p.id).then(function (rec) {
-        if (rec && rec.blob) return blobToB64(rec.blob).then(function (b64) {
-          out.voices[p.id] = { b64: b64, type: rec.type, sec: rec.sec, at: rec.at };
-        });
-      }).catch(function () {});
-    });
-    Promise.all(jobs).then(function () {
-      var json = JSON.stringify(out);
-      var name = "earboda-" + new Date().toISOString().slice(0, 10) + ".json";
-      var file = new File([json], name, { type: "application/json" });
-      // 아이폰은 공유 시트로 '파일에 저장' 이 자연스럽다
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: "EARBODA 백업" })
-          .then(function () { cue("내보냈습니다 · " + kb(json.length)); })
-          .catch(function () { cue("내보내기를 취소했습니다"); });
-        return;
-      }
-      var url = URL.createObjectURL(file);
-      var a = document.createElement("a");
-      a.href = url; a.download = name; document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
-      cue("내보냈습니다 · " + kb(json.length));
-    });
+    // 사람 목록에 화자 식별자가 들어 있다. 그게 전부라 파일이 작다.
+    var json = JSON.stringify({ app: "earboda", v: 3, at: Date.now(), people: people });
+    var name = "earboda-" + new Date().toISOString().slice(0, 10) + ".json";
+    var file = new File([json], name, { type: "application/json" });
+    // 아이폰은 공유 시트로 '파일에 저장' 이 자연스럽다
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: "EARBODA 백업" })
+        .then(function () { cue("내보냈습니다 · " + kb(json.length)); })
+        .catch(function () { cue("내보내기를 취소했습니다"); });
+      return;
+    }
+    var url = URL.createObjectURL(file);
+    var a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
+    cue("내보냈습니다 · " + kb(json.length));
   });
 
   document.getElementById("impBtn").addEventListener("click", function () {
@@ -1807,15 +1741,10 @@
       normalize();
       if (!me()) addPerson("나", { isMe: true });
       save();
-      var vs = data.voices || {};
-      var jobs = Object.keys(vs).map(function (id) {
-        var v = vs[id];
-        return dbPut(id, { blob: b64ToBlob(v.b64, v.type), type: v.type, sec: v.sec, at: v.at }).catch(function () {});
-      });
-      Promise.all(jobs).then(function () {
-        drawChips(); drawRoster(); render();
-        cue("불러왔습니다 · 사람 " + people.length + "명, 목소리 " + Object.keys(vs).length + "개");
-      });
+      // 옛 판(v2)의 voices 는 소리 파일이라 이제 쓰지 않는다. 조용히 버린다.
+      drawChips(); drawRoster(); render();
+      var n = people.filter(hasVoice).length;
+      cue("불러왔습니다 · 사람 " + people.length + "명, 목소리 " + n + "개");
     };
     r.readAsText(file);
   });
@@ -2156,7 +2085,6 @@
       x.className = "x"; x.textContent = "✕";
       x.setAttribute("aria-label", p.name + " 지우기");
       x.addEventListener("click", function () {
-        dbDel(p.id);
         people = people.filter(function (q) { return q.id !== p.id; });
         save(); drawSetupPeople();
       });
