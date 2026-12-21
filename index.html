@@ -510,14 +510,6 @@
     <button class="icon-btn" id="closePanel">닫기</button>
   </div>
   <div class="panel-body">
-    <div class="sec">
-      <h3>화면</h3>
-      <div class="sizer" id="themeRow">
-        <button data-theme-set="system" aria-pressed="true">시스템</button>
-        <button data-theme-set="light" aria-pressed="false">밝게</button>
-        <button data-theme-set="dark" aria-pressed="false">어둡게</button>
-      </div>
-    </div>
 
     <div class="sec">
       <h3>글씨 크기</h3>
@@ -532,6 +524,17 @@
       <div class="plist" id="rosterList"></div>
       <button class="btn small" id="panelAdd">＋ 사람 추가</button>
     </div>
+
+
+    <div id="adminOnly" hidden>
+    <div class="sec">
+      <h3>화면</h3>
+      <div class="sizer" id="themeRow">
+        <button data-theme-set="system" aria-pressed="true">시스템</button>
+        <button data-theme-set="light" aria-pressed="false">밝게</button>
+        <button data-theme-set="dark" aria-pressed="false">어둡게</button>
+      </div>
+    </div>
     <div class="sec">
       <h3>주변 소리</h3>
       <div class="sizer" id="noiseRow">
@@ -541,7 +544,6 @@
       </div>
       <p class="hint" id="noiseCue"></p>
     </div>
-
     <div class="sec">
       <h3>대화</h3>
       <button class="btn small" id="wipeTalk">지금까지 대화 지우기</button>
@@ -556,8 +558,6 @@
       <input type="file" id="impFile" accept="application/json,.json" hidden>
       <p class="hint" id="backupCue">기기를 바꾸거나 저장소가 지워져도 되살릴 수 있습니다.</p>
     </div>
-
-    <div id="adminOnly" hidden>
     <div class="sec">
       <h3>받아쓰기 방식</h3>
       <div class="sizer" id="engRow">
@@ -596,16 +596,6 @@
       <button class="btn small" id="srTest">음성 인식 시험</button>
       <p class="hint" id="srCue">말이 안 받아써지면 이걸 눌러 무엇이 막혔는지 보세요.</p>
     </div>
-    </div>
-    <div class="sec">
-      <h3>앱</h3>
-      <div class="prow" style="--c:var(--t0)">
-        <span class="nm" id="verLabel">버전</span>
-        <span class="meta" id="verCue">확인 전</span>
-      </div>
-      <button class="btn small" id="updBtn">업데이트 확인</button>
-    </div>
-
     <div class="sec">
       <h3>처음부터 다시</h3>
       <button class="btn small" id="redoSetup">첫 설정 다시 하기</button>
@@ -617,6 +607,16 @@
       </div>
       <p class="hint" id="wipeCue">사람·목소리·대화가 지워집니다. 되돌릴 수 없습니다. 화자 구분 연결은 남습니다.</p>
     </div>
+    </div>
+    <div class="sec">
+      <h3>앱</h3>
+      <div class="prow" style="--c:var(--t0)">
+        <span class="nm" id="verLabel">버전</span>
+        <span class="meta" id="verCue">확인 전</span>
+      </div>
+      <button class="btn small" id="updBtn">업데이트 확인</button>
+    </div>
+
   </div>
 </section>
 
@@ -667,7 +667,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-1";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-2";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1602,6 +1602,30 @@
     watchSilence();
   }
 
+  /* 앱을 열면 저절로 받아쓴다. 어르신이 쓰는 앱에서 "시작"을 한 번 더
+     누르게 하는 것은 군더더기다. 다만 마이크를 처음 쓸 때는 브라우저가
+     허락을 묻는데, 그 창은 손가락이 닿아야 뜬다. 그러니 허락이 이미
+     있을 때만 저절로 켠다. 없으면 단추를 남긴다. */
+  function canAutoStart() {
+    var ok = false;
+    try { ok = localStorage.getItem("setupDone") === "1"; } catch (e) {}
+    if (listening || !ok) return false;
+    if (navigator.onLine === false) return false;
+    if (engine() !== "sm" && !SR) return false;
+    if (!document.getElementById("setup").hidden) return false;
+    return true;
+  }
+  function autoStart() {
+    if (!canAutoStart()) return;
+    if (!navigator.permissions || !navigator.permissions.query) {
+      // 물어볼 길이 없는 브라우저. 한 번 켜 본다 — 막히면 단추가 남는다.
+      startMic(); return;
+    }
+    navigator.permissions.query({ name: "microphone" }).then(function (st) {
+      if (st.state === "granted" && canAutoStart()) startMic();
+    }, function () { if (canAutoStart()) startMic(); });
+  }
+
   micBtn.addEventListener("click", function () {
     if (listening) { stopMic(); return; }
     if (engine() !== "sm" && !SR) return;
@@ -2490,11 +2514,24 @@
 
   loadTalk();                       // 앱을 닫았다 열어도 아까 한 말이 그대로
   drawChips(); drawRoster(); render();
+  if (done) setTimeout(autoStart, 400);   // 켜자마자 받아쓴다
 
   /* 앱이 뒤로 가거나 닫힐 때는 미룰 틈이 없다. 그 자리에서 담는다. */
   window.addEventListener("pagehide", function () { saveTalk(true); });
+
+  /* 덮어둔 채로 두면 마이크가 계속 돌아 요금이 샌다. 그렇다고 알림창을
+     잠깐 내린 것까지 끊으면, 돌아올 때마다 연결이 새로 맺어져 사람
+     번호가 다시 매겨진다. 1분 넘게 덮여 있을 때만 끊는다. */
+  var awayT = null;
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden") saveTalk(true);
+    if (document.visibilityState === "hidden") {
+      saveTalk(true);
+      clearTimeout(awayT);
+      awayT = setTimeout(function () { if (listening) stopMic(); }, 60000);
+    } else {
+      clearTimeout(awayT); awayT = null;
+      autoStart();
+    }
   });
 
   document.getElementById("wipeTalk").addEventListener("click", function () {
