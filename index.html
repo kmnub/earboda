@@ -667,7 +667,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-2";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-3";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -998,10 +998,10 @@
     ui.cue("마이크를 허용해 주세요");
     ui.meter(0);
 
-    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } }).then(function (st) {
+    navigator.mediaDevices.getUserMedia({ audio: MIC_WANT }).then(function (st) {
       if (dead()) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
       stream = st;
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx = newCtx();
       var rate = ctx.sampleRate;
       return smToken().then(function (tok) {
         if (!tok) throw new Error("no-key");
@@ -1017,7 +1017,7 @@
               diarization: "speaker",
               speaker_diarization_config: { get_speakers: true, prefer_current_speaker: true },
               audio_filtering_config: { volume_threshold: NOISE[noiseLv()].th },
-              enable_partials: true, max_delay: 1.5
+              enable_partials: true, max_delay: 2.5
             }
           }));
         };
@@ -1034,20 +1034,28 @@
             var ratio = rate / 16000, carry = 0;
             node.onaudioprocess = function (e) {
               if (!ws || ws.readyState !== 1 || !started) return;
-              var inp = e.inputBuffer.getChannelData(0);
-              var n = Math.floor((inp.length - carry) / ratio);
-              if (n <= 0) return;
-              var out = new Int16Array(n), pos = carry;
-              for (var i = 0; i < n; i++) {
-                var idx = Math.floor(pos), frac = pos - idx;
-                var av = inp[idx] || 0, bv = inp[idx + 1] !== undefined ? inp[idx + 1] : av;
-                out[i] = Math.max(-32768, Math.min(32767, Math.round((av + (bv - av) * frac) * 32767)));
-                pos += ratio;
+              var inp = e.inputBuffer.getChannelData(0), out, i;
+              if (ratio === 1) {
+                out = new Int16Array(inp.length);
+                for (i = 0; i < inp.length; i++) {
+                  out[i] = Math.max(-32768, Math.min(32767, Math.round(inp[i] * 32767)));
+                }
+              } else {
+                var n = Math.floor((inp.length - carry) / ratio);
+                if (n <= 0) return;
+                out = new Int16Array(n);
+                var pos = carry;
+                for (i = 0; i < n; i++) {
+                  var idx = Math.floor(pos), frac = pos - idx;
+                  var av = inp[idx] || 0, bv = inp[idx + 1] !== undefined ? inp[idx + 1] : av;
+                  out[i] = Math.max(-32768, Math.min(32767, Math.round((av + (bv - av) * frac) * 32767)));
+                  pos += ratio;
+                }
+                carry = Math.max(0, pos - inp.length);
               }
-              carry = Math.max(0, pos - inp.length);
               try { ws.send(out.buffer); sent++; } catch (err) {}
             };
-            src.connect(node); node.connect(ctx.destination);
+            cutHighs(ctx, src).connect(node); node.connect(ctx.destination);
 
             tick = setInterval(function () {
               if (dead()) { cleanup(); ui.done(false); return; }
@@ -1657,13 +1665,49 @@
      작은 소리를 버리고, 새 목소리를 덜 만들도록 조인다.
      너무 조이면 조용히 말하는 사람까지 버리므로 본인이 고르게 한다. */
   var NOISE = [
-    { th: 0,  sens: 0.45, cue: "소리를 거르지 않습니다." },
-    { th: 4,  sens: 0.30, cue: "작은 소리를 걸러냅니다. 조용히 말하면 놓칠 수 있습니다." },
-    { th: 10, sens: 0.20, cue: "많이 걸러냅니다. 가까이서 또렷하게 말해야 합니다." }
+    { th: 0, sens: 0.45, cue: "소리를 거르지 않습니다." },
+    { th: 2, sens: 0.30, cue: "아주 작은 소리만 걸러냅니다." },
+    { th: 5, sens: 0.20, cue: "더 걸러냅니다. 말머리가 잘려 되레 나빠질 수 있습니다." }
   ];
   function noiseLv() {
     var v = 0; try { v = parseInt(localStorage.getItem("noise") || "0", 10); } catch (e) {}
     return NOISE[v] ? v : 0;
+  }
+
+  /* 마이크를 달라고 할 때 무엇을 바라는지 밝힌다. 멀리서 들려오는 말은
+     소리가 작아, 저절로 키워 주는 것(autoGainControl)이 특히 크다. */
+  var MIC_WANT = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true
+  };
+
+  /* 소리를 16kHz 로 받는다.
+     전에는 48kHz 로 받아 우리가 직접 추려 냈다. 그런데 그냥 추리기만 하면
+     8kHz 위의 소리가 말소리 자리로 접혀 들어온다(에일리어싱). 지하철처럼
+     높은 소리가 넓게 깔린 데서는 말소리 위에 지지직을 덧씌우는 꼴이다.
+     브라우저에게 16kHz 로 달라고 하면 제대로 걸러 줄여 준다. */
+  /* 16kHz 로 못 받은 기기에서는 우리가 줄여야 한다. 그럴 때는 줄이기
+     전에 높은 소리를 깎아 둔다. 안 그러면 그 소리가 말소리 자리로 접힌다. */
+  function cutHighs(ctx, src) {
+    if (ctx.sampleRate === 16000 || !ctx.createBiquadFilter) return src;
+    var lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 7600;        // 16kHz 로 담을 수 있는 한계 바로 아래
+    lp.Q.value = 0.707;
+    src.connect(lp);
+    return lp;
+  }
+
+  function newCtx() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    try {
+      var c = new AC({ sampleRate: 16000 });
+      if (c.sampleRate === 16000) return c;
+      try { c.close(); } catch (e) {}
+    } catch (e) {}
+    return new AC();
   }
 
   var SM_WS = "wss://global.rt.speechmatics.com/v2";
@@ -1820,9 +1864,9 @@
 
   function startSM() {
     if (!smReady()) { micFail("설정에서 연결을 먼저 맞춰주세요"); return; }
-    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } }).then(function (st) {
+    navigator.mediaDevices.getUserMedia({ audio: MIC_WANT }).then(function (st) {
       smStream = st;
-      smCtx = new (window.AudioContext || window.webkitAudioContext)();
+      smCtx = newCtx();
       var rate = smCtx.sampleRate;
       return smToken().then(function (tok) {
         if (!tok) throw new Error("no-key");
@@ -1839,8 +1883,10 @@
               // 등록해 둔 사람은 이름을 함께 보낸다. 그러면 S1 대신 이름이 붙어서 온다.
               speaker_diarization_config: knownSpeakers(),
               audio_filtering_config: { volume_threshold: NOISE[noiseLv()].th },
+              /* 조금 더 들어 보고 정하면 더 맞는다. 그동안에도 설익은 글은
+                 바로바로 보여 주므로, 기다리는 티는 나지 않는다. */
               enable_partials: true,
-              max_delay: 1.5
+              max_delay: 2.5
             }
           }));
         };
@@ -1897,22 +1943,29 @@
     var ratio = rate / 16000, carry = 0;
     smNode.onaudioprocess = function (e) {
       if (!smWS || smWS.readyState !== 1 || !smStarted) return;
-      var inp = e.inputBuffer.getChannelData(0);
-      var n = Math.floor((inp.length - carry) / ratio);
-      if (n <= 0) return;
-      var out = new Int16Array(n), pos = carry;
-      for (var i = 0; i < n; i++) {
-        var idx = Math.floor(pos), frac = pos - idx;
-        var a = inp[idx] || 0, b = inp[idx + 1] !== undefined ? inp[idx + 1] : a;
-        var v = a + (b - a) * frac;
-        out[i] = Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
-        pos += ratio;
+      var inp = e.inputBuffer.getChannelData(0), out, i;
+      if (ratio === 1) {
+        // 이미 16kHz 다. 손대지 않는 것이 가장 깨끗하다.
+        out = new Int16Array(inp.length);
+        for (i = 0; i < inp.length; i++) {
+          out[i] = Math.max(-32768, Math.min(32767, Math.round(inp[i] * 32767)));
+        }
+      } else {
+        var n = Math.floor((inp.length - carry) / ratio);
+        if (n <= 0) return;
+        out = new Int16Array(n);
+        var pos = carry;
+        for (i = 0; i < n; i++) {
+          var idx = Math.floor(pos), frac = pos - idx;
+          var a = inp[idx] || 0, b = inp[idx + 1] !== undefined ? inp[idx + 1] : a;
+          out[i] = Math.max(-32768, Math.min(32767, Math.round((a + (b - a) * frac) * 32767)));
+          pos += ratio;
+        }
+        carry = Math.max(0, pos - inp.length);
       }
-      carry = pos - inp.length;
-      if (carry < 0) carry = 0;
       try { smWS.send(out.buffer); } catch (err) {}
     };
-    smSrc.connect(smNode);
+    cutHighs(smCtx, smSrc).connect(smNode);
     smNode.connect(smCtx.destination);
   }
 
