@@ -473,9 +473,9 @@
   <div class="chips" id="chips"></div>
   <button class="newver" id="newver" hidden>새 버전이 준비됐습니다 — 눌러서 켜기</button>
   <div class="blocked" id="blocked" hidden>
-    <b>홈 화면 앱에서는 받아쓰기가 안 됩니다</b>
-    <span>애플이 설치된 웹앱에서 음성 인식을 막아두었습니다. 사파리로 열면 됩니다.</span>
-    <button class="btn small" id="copyUrl">주소 복사</button>
+    <b id="blockedWhat">받아쓰기가 시작되지 않습니다</b>
+    <span id="blockedWhy"></span>
+    <button class="btn small" id="copyUrl" hidden>주소 복사</button>
   </div>
   <main class="feed" id="feed" aria-live="polite"></main>
   <div class="dock"><button class="btn primary" id="micBtn">받아쓰기 시작</button></div>
@@ -610,7 +610,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-9";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-10";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1237,10 +1237,27 @@
   function watchSilence() {
     clearTimeout(srWatch);
     srWatch = setTimeout(function () {
-      if (wantMic && !srFired) {
-        document.getElementById("blocked").hidden = !standalone();
-        if (!standalone()) document.getElementById("blocked").hidden = true;
+      if (!wantMic || srFired) return;
+      var box = document.getElementById("blocked");
+      var what = document.getElementById("blockedWhat");
+      var why = document.getElementById("blockedWhy");
+      var copy = document.getElementById("copyUrl");
+
+      if (IS_IOS && standalone()) {
+        // 애플이 홈 화면에 추가한 웹앱에서 음성 인식을 막아두었다 (WebKit 225298)
+        what.textContent = "홈 화면 앱에서는 받아쓰기가 안 됩니다";
+        why.textContent = "아이폰은 설치한 웹앱에서 음성 인식을 막아두었습니다. 사파리로 열면 됩니다.";
+        copy.hidden = false;
+      } else if (navigator.onLine === false) {
+        what.textContent = "인터넷이 없습니다";
+        why.textContent = "받아쓰기는 인터넷이 있어야 합니다.";
+        copy.hidden = true;
+      } else {
+        what.textContent = "받아쓰기가 시작되지 않습니다";
+        why.textContent = "설정 → 음성 인식 시험을 눌러 무엇이 막혔는지 확인해 주세요.";
+        copy.hidden = true;
       }
+      box.hidden = false;
     }, 5000);
   }
 
