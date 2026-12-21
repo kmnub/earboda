@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F6F7F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
-<meta name="description" content="난청 어르신이 가족 식탁에서 쓰는 실시간 자막. 누가 한 말인지 나눠서 보여주고, 원하지 않는 사람의 말은 끌 수 있습니다.">
+<meta name="description" content="여러 사람이 섞여 말해도 누가 한 말인지 나눠서 보여주는 실시간 자막. 듣고 싶지 않은 사람의 말은 끌 수 있습니다.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -319,7 +319,7 @@
   <section class="step on" id="s1">
     <div class="body">
       <h1>이어보기</h1>
-      <p class="sub">여러 사람이 함께 말해도 누가 한 말인지 나눠서 보여드립니다.</p>
+      <p class="sub">여러 사람이 섞여 말해도 누가 한 말인지 나눠서 보여줍니다.</p>
     </div>
     <div class="deck"><button class="btn primary" data-go="2">시작</button></div>
   </section>
@@ -327,10 +327,10 @@
   <section class="step" id="s2">
     <div class="body">
       <h1>글씨 크기</h1>
-      <p class="sub">어르신께 보여드리고 맞춰주세요.</p>
+      <p class="sub">읽기 편한 크기로 맞춰주세요.</p>
       <div class="preview">
-        <span class="plate">사위</span>
-        <div class="sample" id="sample">아버님, 주말에 한번 오세요.</div>
+        <span class="plate">사람 1</span>
+        <div class="sample" id="sample">이번 주말에 시간 괜찮으세요?</div>
       </div>
       <div class="sizebar">
         <button class="step-btn" id="szDown" aria-label="작게">－</button>
@@ -347,7 +347,7 @@
   <section class="step" id="s3">
     <div class="body">
       <h1>마이크</h1>
-      <p class="sub">식탁의 말을 글자로 바꾸려면 필요합니다.</p>
+      <p class="sub">주변에서 오가는 말을 글자로 바꾸려면 필요합니다.</p>
       <div class="state-box" id="micState">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg>
         <span id="micLabel">아직 꺼져 있습니다</span>
@@ -360,17 +360,17 @@
     </div>
   </section>
 
-  <!-- 어르신 본인 목소리를 모르면 본인 말도 모르는 사람으로 들어간다 -->
+  <!-- 내 목소리를 모르면 내가 한 말도 모르는 사람으로 들어간다 -->
   <section class="step" id="s4">
     <div class="body">
-      <h1>어르신 목소리</h1>
-      <p class="sub">어르신 말씀도 자막에 나옵니다. 목소리를 기억해 두어야 구분됩니다.</p>
+      <h1>내 목소리</h1>
+      <p class="sub">내가 한 말도 자막에 나옵니다. 목소리를 기억해 두어야 구분됩니다.</p>
       <div class="rec" style="--c:var(--t1)">
         <div class="script" id="meScript"></div>
         <div class="meter"><i id="meMeter"></i></div>
         <div class="cue" id="meCue"></div>
       </div>
-      <button class="btn tone" id="meRec" style="--c:var(--t1)">어르신 목소리 녹음</button>
+      <button class="btn tone" id="meRec" style="--c:var(--t1)">내 목소리 녹음</button>
     </div>
     <div class="deck">
       <button class="btn primary" data-go="5">다음</button>
@@ -380,7 +380,7 @@
 
   <section class="step" id="s5">
     <div class="body">
-      <h1>대화할 사람</h1>
+      <h1>같이 말할 사람</h1>
       <p class="sub">이름을 넣으면 목소리도 바로 녹음합니다.</p>
       <div class="plist" id="setupPeople"></div>
       <div class="addrow">
@@ -399,14 +399,14 @@
       <h1>눈 모양을 누르면<br>그 사람 말이 꺼집니다</h1>
       <div class="mock">
         <div class="mock-chips">
-          <span class="mock-chip" style="--c:var(--t1)">사위<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></i></span>
-          <span class="mock-chip off">아내<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A11 11 0 0 1 12 5c6.4 0 10 7 10 7a18.6 18.6 0 0 1-3.2 4.2M6.6 6.6A18.6 18.6 0 0 0 2 12s3.6 7 10 7a10.9 10.9 0 0 0 4.2-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></i></span>
+          <span class="mock-chip" style="--c:var(--t1)">사람 1<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></i></span>
+          <span class="mock-chip off">사람 2<i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A11 11 0 0 1 12 5c6.4 0 10 7 10 7a18.6 18.6 0 0 1-3.2 4.2M6.6 6.6A18.6 18.6 0 0 0 2 12s3.6 7 10 7a10.9 10.9 0 0 0 4.2-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></i></span>
         </div>
         <div class="mock-utt" style="--c:var(--t1); --cb:var(--t1b)">
-          <span class="p">사위</span>
-          <span class="s">아버님, 토요일에 모시러 갈게요.</span>
+          <span class="p">사람 1</span>
+          <span class="s">토요일 점심쯤 어떠세요?</span>
         </div>
-        <div class="mock-fold"><b>2</b><span>아내 님의 말 — 눌러서 보기</span></div>
+        <div class="mock-fold"><b>2</b><span>사람 2 님의 말 — 눌러서 보기</span></div>
       </div>
     </div>
     <div class="deck">
@@ -449,8 +449,8 @@
     </div>
     <div class="sec">
       <h3>예시 보기</h3>
-      <button class="btn small" id="playEveryday">평소 식탁</button>
-      <button class="btn small" id="playHoliday">명절 식탁</button>
+      <button class="btn small" id="playEveryday">여러 명이 섞여 말할 때</button>
+      <button class="btn small" id="playHoliday">모르는 목소리가 들어올 때</button>
     </div>
     <div class="sec">
       <h3>이 기기에서 되는 것</h3>
@@ -517,7 +517,7 @@
                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
   /* people[] 는 '보관함'이다. inRoom 인 사람만 칩에 뜬다.
-     사위가 오늘 안 왔으면 보관함에는 남고 칩에서는 빠진다. */
+     오늘 안 온 사람은 보관함에 남고 칩에서는 빠진다. */
   var people = [], entries = [], timers = [];
   var playing = false, listening = false, seq = 0, pidSeq = 0;
 
@@ -579,7 +579,7 @@
         }
         var s = (Date.now() - t0) / 1000;
         ui.meter(Math.min(100, s * 2.5));
-        // 글 읽는 말투와 대화 말투가 달라 둘 다 받아야 식탁에서 맞는다
+        // 글 읽는 말투와 대화 말투가 달라 둘 다 받아야 실제 대화에서 맞는다
         ui.cue(s < 20 ? "위 문장을 읽어주세요 · " + Math.max(0, Math.ceil(20 - s))
                       : "이제 편하게 이야기해 주세요 · " + Math.max(0, Math.ceil(40 - s)));
         if (s < 40) return;
@@ -759,7 +759,7 @@
   var recBtn = document.getElementById("recBtn");
   var guide = document.getElementById("guide");
   var leaveBtn = document.getElementById("leaveBtn");
-  var current = null;
+  var current = null, backToPanel = false;
 
   function paintEye() {
     if (!current) return;
@@ -769,8 +769,9 @@
     document.getElementById("eyeState").textContent = current.on ? "켜짐" : "꺼짐";
   }
 
-  function openPerson(p) {
+  function openPerson(p, fromPanel) {
     current = p;
+    backToPanel = !!fromPanel;
     paint(sheet, p); paint(sPlate, p);
     sPlate.textContent = p.name;
     sName.value = isNameless(p) ? "" : p.name;
@@ -779,12 +780,16 @@
     guide.hidden = true;
     document.getElementById("guideScript").textContent = PHRASE;
     document.getElementById("guideMeter").style.width = p.enrolled ? "100%" : "0%";
-    leaveBtn.hidden = !p.inRoom || !!p.isMe;   // 어르신 본인은 자리를 뜨지 않는다
+    leaveBtn.hidden = !p.inRoom || !!p.isMe;   // 나는 내 자리를 뜨지 않는다
     document.getElementById("sheetDel").hidden = !!p.isMe;
     paintEye();
     veil.hidden = false;
   }
-  function closeSheet() { veil.hidden = true; current = null; }
+  function closeSheet() {
+    veil.hidden = true; current = null;
+    // 설정에서 열었으면 설정으로 돌아간다. 대화창으로 떨어뜨리면 길을 잃는다.
+    if (backToPanel) { backToPanel = false; drawRoster(); panel.hidden = false; }
+  }
 
   sName.addEventListener("input", function () { sPlate.textContent = sName.value.trim() || (current ? current.name : ""); });
   sName.addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("sheetSave").click(); });
@@ -809,42 +814,44 @@
   leaveBtn.addEventListener("click", function () {
     if (!current) return;
     current.inRoom = false; save();
-    closeSheet(); drawChips(); drawRoster(); render();
+    drawChips(); render(); closeSheet();
   });
   document.getElementById("sheetSave").addEventListener("click", function () {
     if (!current) return;
     var v = sName.value.trim();
     if (v) current.name = v;
-    save(); closeSheet(); drawChips(); drawRoster(); render();
+    save(); drawChips(); render(); closeSheet();
   });
   document.getElementById("sheetDel").addEventListener("click", function () {
     if (!current) return;
     people = people.filter(function (p) { return p.id !== current.id; });
     entries = entries.filter(function (e) { return e.pid !== current.id; });
-    save(); closeSheet(); drawChips(); drawRoster(); render();
+    save(); drawChips(); render(); closeSheet();
   });
   document.getElementById("sheetClose").addEventListener("click", closeSheet);
   veil.addEventListener("click", function (e) { if (e.target === veil) closeSheet(); });
 
   /* ── 예시 재생 ───────────────────────────────────────────────────── */
 
+  // 두 대화가 겹치는 상황. 관계를 전제하지 않는다 — 가족이든 친구든 같다.
   var EVERYDAY = [
-    { at: 0,    v: "v1", conf: .97, text: "아버님, 이번 주말에 저희 집에 한번 오세요." },
-    { at: 1500, v: "v2", conf: .93, text: "김치를 좀 더 담가야 되는데." },
-    { at: 3100, v: "v1", conf: .96, text: "차 가지고 모시러 갈게요." },
-    { at: 4400, v: "v3", conf: .61, text: "엄마, 그거 지난번에 담근 거 아직 남았어." },
-    { at: 6200, v: "v1", conf: .95, text: "토요일 점심때가 제일 편하실 것 같은데 어떠세요?" },
-    { at: 7600, v: "v2", conf: .57, text: "두 통이나 남았나?" },
-    { at: 9600, v: "v1", conf: .98, text: "애들도 할아버지 보고 싶다고 계속 그래요." }
+    { at: 0,    v: "v1", conf: .97, text: "이번 주말에 시간 괜찮으세요?" },
+    { at: 1500, v: "v2", conf: .93, text: "아 커피가 다 떨어졌네." },
+    { at: 3100, v: "v1", conf: .96, text: "제가 차 가지고 갈게요." },
+    { at: 4400, v: "v3", conf: .61, text: "어제 사다 놓은 거 선반에 있어." },
+    { at: 6200, v: "v1", conf: .95, text: "토요일 점심쯤이 제일 편할 것 같은데 어떠세요?" },
+    { at: 7600, v: "v2", conf: .57, text: "그래? 못 봤는데." },
+    { at: 9600, v: "v1", conf: .98, text: "다들 오랜만에 뵙고 싶어 하세요." }
   ];
+  // 중간에 처음 듣는 목소리가 둘 들어온다
   var HOLIDAY = [
-    { at: 0,     v: "v3", conf: .95, text: "아버지, 전 다 부쳤어요. 이제 상 차릴게요." },
-    { at: 1800,  v: "v1", conf: .96, text: "아버님 여기 앉으세요, 제가 국 떠 올게요." },
-    { at: 3400,  v: "v4", conf: .72, text: "아버지, 저 왔어요. 차가 많이 막혀서 늦었네." },
-    { at: 5600,  v: "v2", conf: .59, text: "얘, 송편은 냉장고에 넣어뒀다." },
-    { at: 7000,  v: "v5", conf: .68, text: "할아버지, 저 이번에 대학 붙었어요!" },
-    { at: 9200,  v: "v1", conf: .97, text: "아버님, 손주가 대학 붙었대요. 축하해 주세요." },
-    { at: 11400, v: "v4", conf: .88, text: "아버지 건강은 좀 어떠세요?" }
+    { at: 0,     v: "v3", conf: .95, text: "저는 다 준비했어요. 이제 시작할까요?" },
+    { at: 1800,  v: "v1", conf: .96, text: "여기 앉으세요, 제가 가져올게요." },
+    { at: 3400,  v: "v4", conf: .72, text: "늦어서 죄송해요. 길이 많이 막혔네요." },
+    { at: 5600,  v: "v2", conf: .59, text: "그건 냉장고에 넣어뒀어." },
+    { at: 7000,  v: "v5", conf: .68, text: "안녕하세요, 처음 뵙겠습니다." },
+    { at: 9200,  v: "v1", conf: .97, text: "오랜만에 다 모였네요." },
+    { at: 11400, v: "v4", conf: .88, text: "요즘 어떻게 지내세요?" }
   ];
 
   function stopAll() { timers.forEach(clearTimeout); timers = []; entries.forEach(function (e) { e.live = false; }); playing = false; }
@@ -997,17 +1004,17 @@
       var row = document.createElement("button");
       row.className = "prow"; paint(row, p);
       var nm = document.createElement("span");
-      nm.className = "nm"; nm.textContent = p.name + (p.isMe ? " (어르신)" : "");
+      nm.className = "nm"; nm.textContent = p.name;
       var meta = document.createElement("span");
       meta.className = "meta" + (p.enrolled ? " ok" : "");
       meta.textContent = (p.enrolled ? "목소리 있음" : "목소리 없음") + (p.inRoom ? " · 대화 중" : "");
       row.appendChild(nm); row.appendChild(meta);
-      row.addEventListener("click", function () { panel.hidden = true; openPerson(p); });
+      row.addEventListener("click", function () { panel.hidden = true; openPerson(p, true); });
       el.appendChild(row);
     });
   }
   document.getElementById("panelAdd").addEventListener("click", function () {
-    var p = addPerson(); panel.hidden = true; drawChips(); drawRoster(); openPerson(p);
+    var p = addPerson(); panel.hidden = true; drawChips(); drawRoster(); openPerson(p, true);
   });
 
   var OK = '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -1107,16 +1114,16 @@
     });
   });
 
-  // 어르신 본인 목소리 — 이게 없으면 본인 말도 모르는 사람으로 들어간다
+  // 내 목소리 — 이게 없으면 내가 한 말도 모르는 사람으로 들어간다
   document.getElementById("meScript").textContent = PHRASE;
   var meRec = document.getElementById("meRec");
   meRec.addEventListener("click", function () {
-    var m = me() || addPerson("어르신", { isMe: true });
+    var m = me() || addPerson("나", { isMe: true });
     meRec.disabled = true;
     recordVoice(m, {
       meter: function (pct) { document.getElementById("meMeter").style.width = pct + "%"; },
       cue: function (t) { document.getElementById("meCue").textContent = t; },
-      done: function (ok) { meRec.disabled = false; meRec.textContent = ok ? "다시 녹음" : "어르신 목소리 녹음"; }
+      done: function (ok) { meRec.disabled = false; meRec.textContent = ok ? "다시 녹음" : "내 목소리 녹음"; }
     });
   });
 
@@ -1198,8 +1205,8 @@
 
   var done = false;
   try { done = localStorage.getItem("setupDone") === "1"; } catch (e) {}
-  if (!load()) addPerson("어르신", { isMe: true });
-  else if (!me()) addPerson("어르신", { isMe: true });
+  if (!load()) addPerson("나", { isMe: true });
+  else if (!me()) addPerson("나", { isMe: true });
 
   try { var sz = localStorage.getItem("size"); if (sz && SIZES[sz]) document.getElementById(sz).click(); } catch (e) {}
 
