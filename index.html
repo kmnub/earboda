@@ -657,7 +657,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-29";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-31";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -871,7 +871,10 @@
     };
   }
 
+  var enrolling = null;              // 지금 돌고 있는 등록 (하나뿐이어야 한다)
+
   function recordVoice(p, ui) {
+    if (enrolling) { try { enrolling(); } catch (e) {} }
     var WORDS = PHRASE.split(" ");
     var heardFinal = "", readMax = 0;
     if (!smReady()) {
@@ -885,6 +888,7 @@
     var ws = null, ctx = null, node = null, src = null, stream = null;
     var alive = true, started = false, tick = null, t0 = 0, phase = 1, got = {};
     var asked = false;
+    enrolling = cleanup;
 
     // 이만큼 들으면 목소리를 가릴 만하다 / 이만큼이면 그만 묻는다
     var MIN_SEC = 14, MAX_SEC = 30;
@@ -902,6 +906,7 @@
 
     function cleanup() {
       alive = false;
+      if (enrolling === cleanup) enrolling = null;
       if (tick) { clearInterval(tick); tick = null; }
       if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) {} }
       try { if (src) src.disconnect(); } catch (e) {}
@@ -969,7 +974,7 @@
 
           if (m.message === "RecognitionStarted") {
             started = true; t0 = Date.now();
-            ui.cue("위 문장을 소리 내어 읽어주세요 (읽고 나서 조금 더 이야기합니다)");
+            ui.cue("위 문장을 소리 내어 읽어주세요");
             // 등록은 한 사람만 말하는 자리라 같은 변환기를 쓴다
             src = ctx.createMediaStreamSource(stream);
             node = ctx.createScriptProcessor(4096, 1, 1);
@@ -999,9 +1004,8 @@
                  뒤에는 본인이 끝낼 수 있게 한다 — 남은 초를 세며 기다리게
                  하면 다 된 줄 알고 화면을 떠난다. */
               if (sec >= MIN_SEC) ui.early(true);
-              if (phase === 2) {
-                ui.cue(sec >= MIN_SEC ? "충분히 말씀하셨습니다. 끝내도 됩니다."
-                                      : "조금만 더 말씀해 주세요 · " + Math.max(1, Math.ceil(MIN_SEC - sec)));
+              if (phase === 1 && sec >= MIN_SEC) {
+                ui.cue("다 읽으셨으면 끝내기를 눌러주세요");
               }
               if (sec >= MAX_SEC) wrapUp();
             }, 200);
@@ -1031,7 +1035,13 @@
               var n2 = readSoFar(PHRASE, heard);
               if (n2 > readMax) readMax = n2;
               ui.phase(1, WORDS, readMax, "");
-              if (readMax >= WORDS.length) { phase = 2; ui.cue("이제 편하게 이야기해 주세요"); }
+              if (readMax >= WORDS.length) {
+                // 다 읽었으면 거기서 끝낸다. 남은 초를 세며 기다리게 하면
+                // 다 된 줄 알고 화면을 떠나 아무것도 저장되지 않는다.
+                phase = 2;
+                ui.phase(1, WORDS, WORDS.length, "");
+                wrapUp();
+              }
             } else {
               ui.phase(2, WORDS, WORDS.length, tail(heard));
             }
@@ -2219,6 +2229,8 @@
     meRec.disabled = true;
     var mh = endBtnHooks("meEnd");
     recordVoice(m, {
+      // 단계를 떠나면 그만둔다. 안 그러면 뒤로 갔다 와도 계속 듣고 있다.
+      cancelled: function () { return curStep !== 3; },
       early: mh.early, onEnd: mh.onEnd,
       meter: function (pct) { document.getElementById("meMeter").style.width = pct + "%"; },
       cue: function (t) { document.getElementById("meCue").textContent = t; },
@@ -2445,8 +2457,20 @@
         setInterval(function () { checkUpdate(false); }, 30 * 60 * 1000);
       }).catch(function () { verCue("설치되지 않음"); });
 
+      /* 처음 설치될 때도 controllerchange 가 온다. 그걸 업데이트로 보고
+         새로고침하면, 첫 설정을 하던 사람이 1단계로 튕겨 나간다.
+         원래 일꾼이 있던 자리에서 바뀐 것만 업데이트다. */
+      var hadWorker = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (!hadWorker) { hadWorker = true; return; }
         if (reloading) return;
+        // 듣는 중이거나 목소리를 기억시키는 중에 새로고침하면 그 일이 날아간다.
+        // 첫 설정 중에도 마찬가지다. 그럴 때는 단추로 알리고 기다린다.
+        if (listening || enrolling || !document.getElementById("setup").hidden) {
+          var nv = document.getElementById("newver");
+          if (nv) nv.hidden = false;
+          return;
+        }
         reloading = true;
         location.reload();
       });
