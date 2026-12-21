@@ -229,6 +229,18 @@
     color: var(--ink-2); font-size: 16px; font-weight: 600; align-items: center; padding: 0 16px; cursor: pointer;
   }
 
+  /* 켤 때 새 판이 있으면 바로 바꾼다. 고를 일이 아니라 알려줄 일이다. */
+  .updating {
+    position: fixed; inset: 0; z-index: 90; background: var(--paper);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  }
+  .updating b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+  .updating span { font-size: 16px; color: var(--ink-2); }
+  .updating i { display: flex; gap: 6px; margin-top: 8px; }
+  .updating em { width: 8px; height: 8px; border-radius: 50%; background: var(--live); animation: breathe 1.4s ease-in-out infinite; }
+  .updating em:nth-child(2) { animation-delay: .2s; }
+  .updating em:nth-child(3) { animation-delay: .4s; }
+
   .newver {
     appearance: none; margin: 8px 12px 0; padding: 12px;
     border: 1.5px solid var(--live); background: var(--live-bg); color: var(--live);
@@ -266,6 +278,7 @@
   .quiet b i:nth-child(2) { animation-delay: .3s; }
   .quiet b i:nth-child(3) { animation-delay: .6s; }
   @keyframes breathe { 0%,100% { opacity: .22; } 45% { opacity: 1; } }
+  .trimmed { font-size: 12px; color: var(--ink-3); text-align: center; padding: 4px 0 8px; }
   .empty { margin: auto; text-align: center; color: var(--ink-3); font-size: 16px; line-height: 1.7; }
 
   .dock { flex: 0 0 auto; border-top: 1px solid var(--rule); background: var(--paper-2); padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
@@ -448,6 +461,13 @@
   <div class="dock"><button class="btn primary" id="micBtn">받아쓰기 시작</button></div>
 </div>
 
+<!-- ══ 업데이트 ════════════════════════════════════════════════════ -->
+<div class="updating" id="updating" hidden>
+  <b>새 버전으로 바꾸는 중</b>
+  <span>잠시만 기다려 주세요</span>
+  <i><em></em><em></em><em></em></i>
+</div>
+
 <!-- ══ 설정 ════════════════════════════════════════════════════════ -->
 <section class="panel" id="panel" hidden>
   <div class="panel-bar">
@@ -566,7 +586,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-2";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-5";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -903,6 +923,12 @@
       return;
     }
 
+    if (trimmed) {
+      var old = document.createElement("div");
+      old.className = "trimmed";
+      old.textContent = "오래된 대화는 지웠습니다";
+      feed.appendChild(old);
+    }
     var sorted = entries.slice().sort(function (a, b) { return a.startedAt - b.startedAt; });
     var fold = null;
     function flush() {
@@ -1162,7 +1188,7 @@
   }
 
   function play(script) {
-    stopAll(); entries = []; playing = true; panel.hidden = true; render();
+    stopAll(); entries = []; trimmed = false; playing = true; panel.hidden = true; render();
     var last = 0;
     script.forEach(function (line) {
       var words = line.text.split(" ");
@@ -1193,8 +1219,19 @@
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, micPid = null, micStart = 0;
-  var micEntry = null, micFixed = "", micTouch = 0;
-  var MERGE_MS = 5000;   // 잠깐 쉬었다 이어 말하면 한 덩어리다
+  var micEntry = null, micFixed = "", micTouch = 0, micOpen = 0;
+  var MERGE_MS = 5000;    // 잠깐 쉬었다 이어 말하면 한 덩어리다
+  var BUBBLE_MS = 60000;  // 다만 한 덩어리가 끝없이 자라면 읽을 수가 없다
+  var BUBBLE_CH = 400;
+  // 말이 쌓이면 그릴 것이 늘어 점점 느려진다. 오래된 것부터 버린다.
+  var MAX_ENTRIES = 150, trimmed = false;
+  function trimEntries() {
+    if (entries.length <= MAX_ENTRIES) return;
+    entries.sort(function (a, b) { return a.startedAt - b.startedAt; });
+    entries = entries.slice(entries.length - MAX_ENTRIES);
+    trimmed = true;
+    if (micEntry && entries.indexOf(micEntry) < 0) { micEntry = null; micFixed = ""; }
+  }
   var wantMic = false, wakeLock = null, failStreak = 0;
 
   function keepAwake(on) {
@@ -1224,7 +1261,7 @@
     rec.onstart = function () {
       failStreak = 0;
       if (listening) return;
-      listening = true; micStart = Date.now(); entries = []; micEntry = null; micFixed = ""; micTouch = 0;
+      listening = true; micStart = Date.now(); entries = []; micEntry = null; micFixed = ""; micTouch = 0; micOpen = 0; trimmed = false;
       // 브라우저 기본 인식에는 화자 분리가 없다. 전부 한 자리로 들어간다.
       if (!micPid || !person(micPid)) {
         var m = me();
@@ -1243,15 +1280,18 @@
         if (!txt) continue;
         // 잠깐 쉬었다 이어 말한 것은 새 말풍선이 아니라 하던 말의 계속이다.
         // iOS 는 한 마디마다 세션이 끊겨서, 안 이으면 두세 글자씩 쪼개진다.
-        if (!micEntry || now - micTouch > MERGE_MS) {
+        // 쉬었거나, 한 덩어리가 너무 길어졌으면 새로 시작한다
+        if (!micEntry || now - micTouch > MERGE_MS ||
+            now - micOpen > BUBBLE_MS || micEntry.text.length > BUBBLE_CH) {
           micEntry = {
             key: "m" + (seq++), pid: micPid, text: "",
             conf: 1,                     // 자리가 하나뿐이라 누가 말했는지 헷갈릴 일이 없다
             startedAt: now - micStart, live: true
           };
           entries.push(micEntry);
-          micFixed = "";
+          micFixed = ""; micOpen = now;
         }
+        trimEntries();
         micEntry.text = micFixed ? micFixed + " " + txt : txt;
         micEntry.live = true;
         micTouch = now;
@@ -1673,9 +1713,10 @@
   function applyUpdate() {
     if (reloading) return;
     reloading = true;
+    document.getElementById("updating").hidden = false;   // 뭘 하는 중인지 보이게
     var w = swReg && (swReg.waiting || swReg.installing);
     if (w) { try { w.postMessage({ type: "SKIP_WAITING" }); } catch (e) {} }
-    setTimeout(function () { location.reload(); }, 300);
+    setTimeout(function () { location.reload(); }, 700);
   }
   document.getElementById("newver").addEventListener("click", applyUpdate);
 
