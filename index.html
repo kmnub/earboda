@@ -657,7 +657,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-35";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-36";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -829,20 +829,34 @@
 
   // 읽은 데까지 따라간다. 타이머로 흉내 내지 않고 실제로 인식한 말과 맞춰본다.
   function normKo(t) { return (t || "").replace(/[\s.,!?~…·"'()]/g, ""); }
+  /* 낱말이 글자 그대로 붙어 나와야 읽은 것으로 본다. 글자를 여기저기서
+     하나씩 주워 맞추면, 한국어는 '이 는 에 고 다' 같은 글자가 흔해서
+     읽지도 않은 낱말이 저절로 칠해진다. */
+  function wordAt(H, from, cs) {
+    var need = Math.ceil(cs.length * 0.7);
+    /* 읽어 내려가는 중이니 다음 낱말은 바로 뒤에 온다. 멀리까지 뒤져서
+       찾으면, 딴 이야기 끝자락에 우연히 들어 있는 낱말을 주워 온다. */
+    var last = Math.min(from + 6, H.length);
+    for (var j = from; j <= last; j++) {
+      if (j + cs.length > H.length + 1) break;
+      var hit = 0;
+      for (var i = 0; i < cs.length; i++) if (H[j + i] === cs[i]) hit++;
+      if (hit >= need) return j + cs.length;      // 여기까지 읽었다
+    }
+    return -1;
+  }
   function readSoFar(script, heard) {
     var H = normKo(heard), words = script.split(" "), hi = 0, done = 0, missed = 0;
     for (var w = 0; w < words.length; w++) {
-      var cs = normKo(words[w]), hit = 0, save = hi;
-      for (var i = 0; i < cs.length; i++) {
-        for (var j = hi; j < Math.min(hi + 4, H.length); j++) {
-          if (H[j] === cs[i]) { hi = j + 1; hit++; break; }
-        }
-      }
-      // 받아쓰기는 글자를 조금씩 틀린다. 6할 맞으면 그 낱말은 읽은 것으로 본다.
-      if (hit >= Math.ceil(cs.length * 0.6)) { done = w + 1; missed = 0; continue; }
+      var cs = normKo(words[w]);
+      if (!cs.length) { done = w + 1; continue; }
+      // 한 글자 낱말은 우연히 맞기 쉽다. 바로 뒤에 똑같이 나와야 친다.
+      var at = cs.length === 1
+        ? (H[hi] === cs[0] ? hi + 1 : (H[hi + 1] === cs[0] ? hi + 2 : -1))
+        : wordAt(H, hi, cs);
+      if (at >= 0) { hi = at; done = w + 1; missed = 0; continue; }
       // 한 낱말을 못 알아들었다고 거기서 멈추면 끝까지 못 간다. 다음 낱말이
       // 맞으면 이어 간다. 연달아 둘이 어긋나면 그때 멈춘다.
-      hi = save;
       if (++missed > 1) break;
     }
     return done;
@@ -887,6 +901,7 @@
 
     var ws = null, ctx = null, node = null, src = null, stream = null;
     var alive = true, started = false, tick = null, t0 = 0, phase = 1;
+    var sent = 0, waitT = null;        // 보낸 소리 묶음 수 / 답을 기다리는 시계
     var got = {};      // 문장을 밀고 나간 공로 (이걸로 누구를 저장할지 고른다)
     var seen = {};     // 그냥 들린 말 (소리가 들어오긴 했는지 보는 용도)
     var asked = false;
@@ -901,8 +916,19 @@
       clearInterval(tick); tick = null;
       ui.early(false);
       ui.cue("정리하는 중…");
-      try { ws.send(JSON.stringify({ message: "GetSpeakers", final: true })); }
-      catch (e) { fail("가져오지 못했습니다"); }
+      /* final 로 묻는 것은 "소리가 다 끝나면 알려달라"는 뜻이다. 마이크를
+         켠 채 답을 기다리면 서로 마주 보고 멈춰 선다 — 끝없이 도는 것처럼
+         보이던 까닭이다. 소리를 끊고 끝났다고 알려야 답이 온다. */
+      if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) {} }
+      if (stream) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      try {
+        ws.send(JSON.stringify({ message: "GetSpeakers", final: true }));
+        ws.send(JSON.stringify({ message: "EndOfStream", last_seq_no: sent }));
+      } catch (e) { fail("가져오지 못했습니다. 다시 눌러주세요."); return; }
+      // 답이 끝내 오지 않을 수도 있다. 하염없이 기다리게 두지 않는다.
+      waitT = setTimeout(function () {
+        fail("정리가 끝나지 않았습니다. 다시 눌러주세요.");
+      }, 20000);
     }
     ui.onEnd(wrapUp);
 
@@ -910,6 +936,7 @@
       alive = false;
       if (enrolling === cleanup) enrolling = null;
       if (tick) { clearInterval(tick); tick = null; }
+      clearTimeout(waitT); waitT = null;
       if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) {} }
       try { if (src) src.disconnect(); } catch (e) {}
       if (ws) { ws.onmessage = ws.onerror = ws.onclose = ws.onopen = null; try { ws.close(); } catch (e) {} }
@@ -1007,7 +1034,7 @@
                 pos += ratio;
               }
               carry = Math.max(0, pos - inp.length);
-              try { ws.send(out.buffer); } catch (err) {}
+              try { ws.send(out.buffer); sent++; } catch (err) {}
             };
             src.connect(node); node.connect(ctx.destination);
 
@@ -1029,6 +1056,15 @@
 
           if (m.message === "Error") { fail(m.reason || m.type || "오류"); return; }
           if (m.message === "SpeakersResult") { finish(m.speakers); return; }
+          /* 소리가 다 끝났다는 답이 오면 목소리 결과도 곧 따라온다.
+             그래도 안 오면 오래 기다릴 까닭이 없다. */
+          if (m.message === "EndOfTranscript" && asked) {
+            clearTimeout(waitT);
+            waitT = setTimeout(function () {
+              fail("목소리를 가리지 못했습니다. 다시 눌러주세요.");
+            }, 5000);
+            return;
+          }
 
           if (m.message === "AddTranscript" || m.message === "AddPartialTranscript") {
             /* 옆에서 떠들 수 있다. 모두의 말을 한 덩어리로 쌓으면 옆사람
