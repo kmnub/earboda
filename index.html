@@ -837,6 +837,28 @@
     }
   }
 
+  /* ── 뒤로가기 ─────────────────────────────────────────────────────
+     설정이나 팝업이 열린 채 뒤로 누르면 앱이 통째로 닫혀버린다.
+     겹쳐 뜬 화면을 하나씩 걷어내고, 더 없을 때만 앱을 벗어난다. */
+  var nav = [];
+  function navPush(kind, val) {
+    nav.push({ k: kind, v: val });
+    try { history.pushState({ n: nav.length }, ""); } catch (e) {}
+  }
+  function navBack() {
+    if (!nav.length) return;
+    try { history.back(); } catch (e) { navPop(); }
+  }
+  function navPop() {
+    var top = nav.pop();
+    if (!top) return;
+    if (top.k === "panel") document.getElementById("panel").hidden = true;
+    else if (top.k === "sheet") hideSheet();
+    else if (top.k === "roster") document.getElementById("rosterVeil").hidden = true;
+    else if (top.k === "step") showStep(top.v);
+  }
+  window.addEventListener("popstate", navPop);
+
   /* ── 자막 ────────────────────────────────────────────────────────── */
 
   var feed = document.getElementById("feed");
@@ -952,8 +974,8 @@
   var rosterPick = document.getElementById("rosterPick");
   var rosterName = document.getElementById("rosterName");
 
-  function openRoster() { drawRosterPick(); rosterVeil.hidden = false; setTimeout(function () { rosterName.focus(); }, 30); }
-  function closeRoster() { rosterVeil.hidden = true; }
+  function openRoster() { drawRosterPick(); rosterVeil.hidden = false; navPush("roster"); setTimeout(function () { rosterName.focus(); }, 30); }
+  function closeRoster() { navBack(); }
 
   function drawRosterPick() {
     rosterPick.textContent = "";
@@ -986,7 +1008,7 @@
     if (!v) { rosterName.focus(); return; }
     var p = addPerson(v);
     rosterName.value = "";
-    drawChips(); drawRoster(); closeRoster(); openPerson(p);
+    drawChips(); drawRoster(); openPerson(p);
   }
   document.getElementById("rosterAdd").addEventListener("click", addFromRoster);
   rosterName.addEventListener("keydown", function (e) { if (e.key === "Enter") addFromRoster(); });
@@ -1003,7 +1025,7 @@
   var recBtn = document.getElementById("recBtn");
   var guide = document.getElementById("guide");
   var leaveBtn = document.getElementById("leaveBtn");
-  var current = null, backToPanel = false;
+  var current = null;
 
   function paintEye() {
     if (!current) return;
@@ -1013,9 +1035,10 @@
     document.getElementById("eyeState").textContent = current.on ? "켜짐" : "꺼짐";
   }
 
-  function openPerson(p, fromPanel) {
+  function hideSheet() { veil.hidden = true; current = null; }
+
+  function openPerson(p) {
     current = p;
-    backToPanel = !!fromPanel;
     paint(sheet, p); paint(sPlate, p);
     sPlate.textContent = p.name;
     sName.value = isNameless(p) ? "" : p.name;
@@ -1028,12 +1051,9 @@
     document.getElementById("sheetDel").hidden = !!p.isMe;
     paintEye();
     veil.hidden = false;
+    navPush("sheet");
   }
-  function closeSheet() {
-    veil.hidden = true; current = null;
-    // 설정에서 열었으면 설정으로 돌아간다. 대화창으로 떨어뜨리면 길을 잃는다.
-    if (backToPanel) { backToPanel = false; drawRoster(); panel.hidden = false; }
-  }
+  function closeSheet() { navBack(); }
 
   sName.addEventListener("input", function () { sPlate.textContent = sName.value.trim() || (current ? current.name : ""); });
   sName.addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("sheetSave").click(); });
@@ -1059,20 +1079,20 @@
   leaveBtn.addEventListener("click", function () {
     if (!current) return;
     current.inRoom = false; save();
-    drawChips(); render(); closeSheet();
+    drawChips(); drawRoster(); render(); closeSheet();
   });
   document.getElementById("sheetSave").addEventListener("click", function () {
     if (!current) return;
     var v = sName.value.trim();
     if (v) current.name = uniqueName(v, current);
-    save(); drawChips(); render(); closeSheet();
+    save(); drawChips(); drawRoster(); render(); closeSheet();
   });
   document.getElementById("sheetDel").addEventListener("click", function () {
     if (!current) return;
     dbDel(current.id);
     people = people.filter(function (p) { return p.id !== current.id; });
     entries = entries.filter(function (e) { return e.pid !== current.id; });
-    save(); drawChips(); render(); closeSheet();
+    save(); drawChips(); drawRoster(); render(); closeSheet();
   });
   document.getElementById("sheetClose").addEventListener("click", closeSheet);
   veil.addEventListener("click", function (e) { if (e.target === veil) closeSheet(); });
@@ -1247,6 +1267,12 @@
   micBtn.addEventListener("click", function () {
     if (!SR) return;
     if (listening) { wantMic = false; try { rec.stop(); } catch (e) {} return; }
+    if (navigator.onLine === false) {
+      micBtn.textContent = "인터넷이 없어 받아쓰기가 안 됩니다";
+      micBtn.className = "btn";
+      setTimeout(function () { micBtn.textContent = "받아쓰기 시작"; micBtn.className = "btn primary"; }, 2600);
+      return;
+    }
     stopAll(); wantMic = true; failStreak = 0; keepAwake(true); startRec();
   });
 
@@ -1294,12 +1320,12 @@
           (p.voiceAt ? " · " + dayLabel(p.voiceAt) : "")
         : "목소리 없음";
       row.appendChild(nm); row.appendChild(meta);
-      row.addEventListener("click", function () { panel.hidden = true; openPerson(p, true); });
+      row.addEventListener("click", function () { openPerson(p); });
       el.appendChild(row);
     });
   }
   document.getElementById("panelAdd").addEventListener("click", function () {
-    var p = addPerson(); panel.hidden = true; drawChips(); drawRoster(); openPerson(p, true);
+    var p = addPerson(); drawChips(); drawRoster(); openPerson(p);
   });
 
   /* ── 백업 — 사파리가 7일 만에 저장소를 지워도 되살릴 수 있게 ────── */
@@ -1440,18 +1466,26 @@
     });
   });
 
-  document.getElementById("openPanel").addEventListener("click", function () { drawRoster(); probeStorage(); drawChecks(); panel.hidden = false; });
-  document.getElementById("closePanel").addEventListener("click", function () { panel.hidden = true; });
+  document.getElementById("openPanel").addEventListener("click", function () {
+    drawRoster(); probeStorage(); drawChecks(); panel.hidden = false; navPush("panel");
+  });
+  document.getElementById("closePanel").addEventListener("click", navBack);
 
   /* ══ 첫 설정 ══════════════════════════════════════════════════════ */
 
   var STEPS = [{ px: 28, n: "보통", id: "sz1" }, { px: 36, n: "크게", id: "sz2" }, { px: 44, n: "아주 크게", id: "sz3" }];
   var szIndex = 1;
 
-  function go(n) {
+  var curStep = 1;
+  function showStep(n) {
+    curStep = n;
     for (var i = 1; i <= 6; i++) document.getElementById("s" + i).classList.toggle("on", i === n);
     var bars = document.getElementById("track").children;
     for (var j = 0; j < bars.length; j++) bars[j].classList.toggle("done", j < n);
+  }
+  function go(n) {
+    if (n > curStep) { navPush("step", curStep); showStep(n); }
+    else navBack();
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function (b) {
     b.addEventListener("click", function () { go(+b.getAttribute("data-go")); });
@@ -1584,7 +1618,7 @@
 
   document.getElementById("redoSetup").addEventListener("click", function () {
     try { localStorage.removeItem("setupDone"); } catch (e) {}
-    szIndex = 1; paintSize(); drawSetupPeople(); go(1);
+    szIndex = 1; paintSize(); drawSetupPeople(); nav = []; showStep(1);
     panel.hidden = true;
     document.getElementById("app").hidden = true;
     document.getElementById("setup").hidden = false;
@@ -1603,6 +1637,13 @@
   else { document.getElementById("setup").hidden = false; drawSetupPeople(); }
 
   drawChips(); drawRoster(); render();
+
+  // 인터넷이 없어도 열리게 한다
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
 })();
 </script>
 </body>
