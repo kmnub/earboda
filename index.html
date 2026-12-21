@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="EARBODA">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <title>EARBODA</title>
@@ -48,6 +48,8 @@
 
     /* 조작부 강조색. 사람 식별색(--t1~--t8)과 섞이면 안 된다 — 색은 말 덩어리에만 */
     --accent: #15181D; --accent-ink: #FFFFFF;
+
+    --top: env(safe-area-inset-top, 0px);   /* 설치본은 시계·노치 아래까지 쓴다 */
 
     --read-size: 36px;
     --r-card: 16px; --r-box: 12px; --r-ctrl: 8px;
@@ -111,7 +113,7 @@
   .btn:disabled { opacity: .5; cursor: default; }
 
   /* ── 첫 설정 ───────────────────────────────────────────────────────── */
-  .track { display: flex; gap: 4px; padding: 16px 16px 0; flex: 0 0 auto; }
+  .track { display: flex; gap: 4px; padding: calc(16px + var(--top)) 16px 0; flex: 0 0 auto; }
   .track i { flex: 1; height: 4px; border-radius: 2px; background: var(--rule); transition: background .25s; }
   .track i.done { background: var(--accent); }
   .step { flex: 1; display: none; flex-direction: column; padding: 24px 16px 0; overflow-y: auto; }
@@ -199,7 +201,11 @@
   .mock-fold b { font-weight: 600; background: var(--paper-sunk); color: var(--ink-2); border-radius: 999px; padding: 2px 8px; }
 
   /* ── 본 화면 ───────────────────────────────────────────────────────── */
-  .bar { display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--rule-soft); flex: 0 0 auto; }
+  .bar {
+    display: flex; align-items: center; flex: 0 0 auto;
+    padding: calc(8px + var(--top)) 12px 8px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
   .wordmark { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
   .icon-btn {
     appearance: none; border: 1px solid var(--rule); background: var(--paper-2);
@@ -232,6 +238,7 @@
   /* 켤 때 새 판이 있으면 바로 바꾼다. 고를 일이 아니라 알려줄 일이다. */
   .updating {
     position: fixed; inset: 0; z-index: 90; background: var(--paper);
+    padding-top: var(--top);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   }
   .updating b { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
@@ -318,7 +325,10 @@
 
   /* ── 설정 ──────────────────────────────────────────────────────────── */
   .panel { position: fixed; inset: 0; z-index: 40; background: var(--paper); max-width: 440px; margin: 0 auto; overflow-y: auto; }
-  .panel-bar { display: flex; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--paper); z-index: 2; }
+  .panel-bar {
+    display: flex; align-items: center; padding: calc(8px + var(--top)) 12px 8px;
+    border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--paper); z-index: 2;
+  }
   .panel-bar h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
   .panel-body { padding: 16px 12px 36px; display: grid; gap: 24px; }
   .sec { display: grid; gap: 8px; }
@@ -586,7 +596,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-6";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-7";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
