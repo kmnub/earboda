@@ -544,6 +544,14 @@
     var n = 1; while (used[n]) n++;
     return "사람 " + n;
   }
+  // 사위가 둘일 수 있다. 다만 둘 다 '사위' 면 자막에서 누가 누군지 모른다.
+  function uniqueName(base, except) {
+    var taken = {};
+    people.forEach(function (p) { if (p !== except) taken[p.name] = true; });
+    if (!taken[base]) return base;
+    var n = 2; while (taken[base + " " + n]) n++;
+    return base + " " + n;
+  }
   function save() { try { localStorage.setItem("people", JSON.stringify(people)); } catch (e) {} }
   function load() {
     try {
@@ -559,15 +567,24 @@
       return true;
     } catch (e) { return false; }
   }
-  function nextTone() {
-    var used = {}; people.forEach(function (p) { used[p.tone] = true; });
+  // 색은 8개뿐이다. 보관함 전체가 아니라 '지금 대화 중인 사람' 끼리만
+  // 안 겹치면 된다 — 보관함에 20명이 있어도 자리에 8명 이하면 괜찮다.
+  function freeTone(except) {
+    var used = {};
+    people.forEach(function (p) { if (p.inRoom && p !== except) used[p.tone] = true; });
     for (var i = 0; i < TONES.length; i++) if (!used[TONES[i]]) return TONES[i];
     return TONES[people.length % TONES.length];
+  }
+  function joinRoom(p) {
+    p.inRoom = true;
+    var clash = people.some(function (q) { return q !== p && q.inRoom && q.tone === p.tone; });
+    if (clash) p.tone = freeTone(p);   // 같은 색 두 사람이 한 자리에 있으면 못 알아본다
+    save();
   }
   function addPerson(name, opts) {
     opts = opts || {};
     var p = {
-      id: "p" + (pidSeq++), name: name || nextName(), tone: opts.isMe ? "t4" : nextTone(),
+      id: "p" + (pidSeq++), name: name ? uniqueName(name, null) : nextName(), tone: opts.isMe ? "t4" : freeTone(null),
       on: true, enrolled: false, inRoom: opts.inRoom !== false, isMe: !!opts.isMe
     };
     people.push(p); save(); return p;
@@ -748,7 +765,7 @@
       meta.textContent = p.enrolled ? "목소리 있음" : "목소리 없음";
       row.appendChild(nm); row.appendChild(meta);
       row.addEventListener("click", function () {
-        p.inRoom = true; save(); drawChips(); drawRosterPick(); drawRoster();
+        joinRoom(p); drawChips(); drawRosterPick(); drawRoster();
       });
       rosterPick.appendChild(row);
     });
@@ -836,7 +853,7 @@
   document.getElementById("sheetSave").addEventListener("click", function () {
     if (!current) return;
     var v = sName.value.trim();
-    if (v) current.name = v;
+    if (v) current.name = uniqueName(v, current);
     save(); drawChips(); render(); closeSheet();
   });
   document.getElementById("sheetDel").addEventListener("click", function () {
@@ -920,7 +937,7 @@
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, micKey = null, micBase = 0, micPid = null;
-  var wantMic = false, wakeLock = null;
+  var wantMic = false, wakeLock = null, failStreak = 0;
 
   function keepAwake(on) {
     try {
@@ -947,6 +964,7 @@
     rec.interimResults = true;
 
     rec.onstart = function () {
+      failStreak = 0;
       if (listening) return;
       listening = true; micBase = Date.now(); entries = [];
       // 브라우저 기본 인식에는 화자 분리가 없다. 전부 한 자리로 들어간다.
@@ -985,6 +1003,15 @@
     // 침묵이 이어지면 스스로 멈춘다. 정지를 누르기 전까진 다시 켠다.
     rec.onend = function () {
       micKey = null;
+      // 한 번도 못 듣고 끝나기만 반복하면 끝없이 재시도하게 된다.
+      // 네트워크가 끊겼거나 마이크를 다른 앱이 쓰는 중일 수 있다.
+      if (wantMic && !listening && ++failStreak >= 5) {
+        wantMic = false;
+        micBtn.textContent = "받아쓰기가 안 됩니다 — 다시 누르기";
+        micBtn.className = "btn";
+        keepAwake(false);
+        return;
+      }
       if (wantMic) { setTimeout(function () { if (wantMic) { try { startRec(); } catch (e) {} } }, IS_IOS ? 120 : 300); return; }
       listening = false;
       micBtn.textContent = "받아쓰기 시작";
@@ -1000,7 +1027,7 @@
   micBtn.addEventListener("click", function () {
     if (!SR) return;
     if (listening) { wantMic = false; try { rec.stop(); } catch (e) {} return; }
-    stopAll(); wantMic = true; keepAwake(true); startRec();
+    stopAll(); wantMic = true; failStreak = 0; keepAwake(true); startRec();
   });
 
   /* ── 설정 ────────────────────────────────────────────────────────── */
