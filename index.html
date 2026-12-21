@@ -1187,6 +1187,10 @@
   var OK = '<svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   var NO = '<svg class="no" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   var micChecked = null;
+  function standalone() {
+    return window.navigator.standalone === true ||
+           (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  }
 
   function drawChecks() {
     var inFrame = false;
@@ -1196,7 +1200,9 @@
       ["마이크", micChecked, micChecked === null ? "확인 전" : (micChecked ? "" : (inFrame ? "다른 화면 안이라 막힘" : "권한 거부됨"))],
       ["실시간 표시", !IS_IOS, IS_IOS ? "아이폰은 한 마디씩" : ""],
       ["화면 꺼짐 방지", "wakeLock" in navigator, ""],
-      ["화자 구분", false, "서버 연결 전까지"]
+      ["화자 구분", false, "서버 연결 전까지"],
+      // 사파리 탭의 저장소는 7일 안 쓰면 지워진다. 홈 화면 앱은 따로 보관된다.
+      ["등록 보관", standalone(), standalone() ? "홈 화면 앱 — 유지됨" : "사파리 탭 — 7일 미사용 시 삭제"]
     ];
     var el = document.getElementById("checks");
     el.textContent = "";
