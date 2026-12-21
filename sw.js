@@ -4,7 +4,7 @@
 
    VERSION 은 index.html 의 APP_VERSION 과 같아야 한다. 둘 다 올려야
    새 판이 내려간다. */
-var VERSION = "2026.12.21-8";
+var VERSION = "2026.12.21-9";
 var V = "earboda-" + VERSION;
 var CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
