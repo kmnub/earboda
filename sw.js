@@ -1,15 +1,20 @@
 /* 인터넷이 없어도 열리게 한다.
    화면은 새 판을 먼저 찾고 안 되면 담아둔 것을 쓴다(네트워크 우선),
-   글꼴·아이콘은 담아둔 것을 먼저 쓰고 뒤에서 갱신한다(캐시 우선). */
-var V = "earboda-v1";
+   글꼴·아이콘은 담아둔 것을 먼저 쓰고 뒤에서 갱신한다(캐시 우선).
+
+   VERSION 은 index.html 의 APP_VERSION 과 같아야 한다. 둘 다 올려야
+   새 판이 내려간다. */
+var VERSION = "2026.12.21-2";
+var V = "earboda-" + VERSION;
 var CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(
     caches.open(V)
       .then(function (c) { return Promise.all(CORE.map(function (u) { return c.add(u).catch(function () {}); })); })
-      .then(function () { return self.skipWaiting(); })
   );
+  // 기다리지 않고 바로 들어간다 — 쓰는 사람이 업데이트를 챙길 필요 없게
+  self.skipWaiting();
 });
 
 self.addEventListener("activate", function (e) {
@@ -20,12 +25,18 @@ self.addEventListener("activate", function (e) {
   );
 });
 
+self.addEventListener("message", function (e) {
+  var d = e.data || {};
+  if (d.type === "SKIP_WAITING") self.skipWaiting();
+  if (d.type === "VERSION" && e.source) e.source.postMessage({ type: "VERSION", version: VERSION });
+});
+
 self.addEventListener("fetch", function (e) {
   var req = e.request;
   if (req.method !== "GET") return;
 
   var isPage = req.mode === "navigate" ||
-               (req.destination === "document") ||
+               req.destination === "document" ||
                (new URL(req.url).origin === location.origin && /\.html$/.test(new URL(req.url).pathname));
 
   if (isPage) {

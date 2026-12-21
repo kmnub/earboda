@@ -107,6 +107,7 @@
   .btn.small { min-height: 48px; font-size: 15px; }
   .btn.ghost { min-height: 40px; font-size: 14px; font-weight: 500; color: var(--ink-3); background: transparent; border: 0; }
   .btn.tone { border-color: var(--c); color: var(--c); background: transparent; }
+  .btn.danger { border-color: var(--warn); color: var(--warn); background: transparent; }
   .btn:disabled { opacity: .5; cursor: default; }
 
   /* ── 첫 설정 ───────────────────────────────────────────────────────── */
@@ -228,6 +229,11 @@
     color: var(--ink-2); font-size: 16px; font-weight: 600; align-items: center; padding: 0 16px; cursor: pointer;
   }
 
+  .newver {
+    appearance: none; margin: 8px 12px 0; padding: 12px;
+    border: 1.5px solid var(--live); background: var(--live-bg); color: var(--live);
+    border-radius: var(--r-box); font-family: var(--font); font-size: 14px; font-weight: 600; cursor: pointer;
+  }
   .feed { flex: 1; overflow-y: auto; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 8px; }
   /* 선이 아니라 면으로 구분한다 — 노안에서 가는 선은 약하다 */
   .utt { display: grid; gap: 8px; justify-items: start; background: var(--cb); border-radius: var(--r-card); padding: 8px 16px 12px; }
@@ -437,6 +443,7 @@
     <button class="icon-btn" id="openPanel">설정</button>
   </header>
   <div class="chips" id="chips"></div>
+  <button class="newver" id="newver" hidden>새 버전이 준비됐습니다 — 눌러서 켜기</button>
   <main class="feed" id="feed" aria-live="polite"></main>
   <div class="dock"><button class="btn primary" id="micBtn">받아쓰기 시작</button></div>
 </div>
@@ -491,8 +498,24 @@
       <button class="btn small" id="micTest">마이크 확인</button>
     </div>
     <div class="sec">
+      <h3>앱</h3>
+      <div class="prow" style="--c:var(--t0)">
+        <span class="nm" id="verLabel">버전</span>
+        <span class="meta" id="verCue">확인 전</span>
+      </div>
+      <button class="btn small" id="updBtn">업데이트 확인</button>
+    </div>
+
+    <div class="sec">
       <h3>처음부터 다시</h3>
       <button class="btn small" id="redoSetup">첫 설정 다시 하기</button>
+      <p class="hint">사람과 목소리는 그대로 두고 설정만 다시 합니다.</p>
+      <button class="btn small danger" id="wipeBtn">모두 지우고 처음부터</button>
+      <div class="pair" id="wipeConfirm" hidden>
+        <button class="btn small" id="wipeNo">취소</button>
+        <button class="btn small danger" id="wipeYes">정말 지우기</button>
+      </div>
+      <p class="hint" id="wipeCue">사람·목소리·설정이 모두 지워집니다. 되돌릴 수 없습니다.</p>
     </div>
   </div>
 </section>
@@ -543,6 +566,7 @@
 (function () {
   "use strict";
 
+  var APP_VERSION = "2026.12.21-2";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1638,12 +1662,91 @@
 
   drawChips(); drawRoster(); render();
 
-  // 인터넷이 없어도 열리게 한다
+  /* ── 원격 업데이트 ────────────────────────────────────────────────
+     장인어른 폰에 설치하면 손댈 수 없다. 고친 것이 저절로 내려가야 한다.
+     서비스 워커가 옛 판을 붙들면 아무리 고쳐도 반영되지 않는다. */
+  var swReg = null, reloading = false;
+
+  function verCue(t) { var e = document.getElementById("verCue"); if (e) e.textContent = t; }
+  document.getElementById("verLabel").textContent = APP_VERSION;
+
+  function applyUpdate() {
+    if (reloading) return;
+    reloading = true;
+    var w = swReg && (swReg.waiting || swReg.installing);
+    if (w) { try { w.postMessage({ type: "SKIP_WAITING" }); } catch (e) {} }
+    setTimeout(function () { location.reload(); }, 300);
+  }
+  document.getElementById("newver").addEventListener("click", applyUpdate);
+
+  function newVersionReady() {
+    // 대화 중에 화면이 갑자기 바뀌면 곤란하다. 듣는 중이면 알리고 기다린다.
+    if (listening || playing) { document.getElementById("newver").hidden = false; verCue("새 버전 대기 중"); return; }
+    applyUpdate();
+  }
+
+  function checkUpdate(manual) {
+    if (!swReg) { if (manual) verCue("확인할 수 없습니다"); return; }
+    if (navigator.onLine === false) { if (manual) verCue("인터넷이 없습니다"); return; }
+    if (manual) verCue("확인 중…");
+    swReg.update().then(function () {
+      if (manual) setTimeout(function () {
+        if (!swReg.installing && !swReg.waiting) verCue("최신입니다");
+      }, 1200);
+    }).catch(function () { if (manual) verCue("확인하지 못했습니다"); });
+  }
+  document.getElementById("updBtn").addEventListener("click", function () { checkUpdate(true); });
+
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        swReg = reg;
+        verCue(navigator.serviceWorker.controller ? "설치됨" : "처음 설치");
+        if (reg.waiting && navigator.serviceWorker.controller) newVersionReady();
+        reg.addEventListener("updatefound", function () {
+          var w = reg.installing;
+          if (!w) return;
+          w.addEventListener("statechange", function () {
+            if (w.state === "installed" && navigator.serviceWorker.controller) newVersionReady();
+          });
+        });
+        checkUpdate(false);
+        setInterval(function () { checkUpdate(false); }, 30 * 60 * 1000);
+      }).catch(function () { verCue("설치되지 않음"); });
+
+      navigator.serviceWorker.addEventListener("controllerchange", function () {
+        if (reloading) return;
+        reloading = true;
+        location.reload();
+      });
     });
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") checkUpdate(false);
+    });
+  } else {
+    verCue("이 브라우저는 자동 업데이트가 안 됩니다");
   }
+
+  /* ── 모두 지우기 ─────────────────────────────────────────────────
+     한 번에 지우면 잘못 눌렀을 때 되돌릴 수 없다. 두 번 묻는다. */
+  var wipeBtn = document.getElementById("wipeBtn");
+  var wipeConfirm = document.getElementById("wipeConfirm");
+  function wipeReset() { wipeBtn.hidden = false; wipeConfirm.hidden = true; }
+  wipeBtn.addEventListener("click", function () { wipeBtn.hidden = true; wipeConfirm.hidden = false; });
+  document.getElementById("wipeNo").addEventListener("click", wipeReset);
+  document.getElementById("wipeYes").addEventListener("click", function () {
+    document.getElementById("wipeCue").textContent = "지우는 중…";
+    var jobs = [];
+    try { localStorage.clear(); } catch (e) {}
+    jobs.push(new Promise(function (r) {
+      try { var q = indexedDB.deleteDatabase("earboda"); q.onsuccess = q.onerror = q.onblocked = function () { r(); }; }
+      catch (e) { r(); }
+    }));
+    if (window.caches) jobs.push(caches.keys().then(function (ks) {
+      return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+    }).catch(function () {}));
+    Promise.all(jobs).then(function () { location.reload(); });
+  });
 })();
 </script>
 </body>
