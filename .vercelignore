@@ -1,0 +1,5 @@
+# 발급소는 api/token.js 로 옮겼다. Supabase 쪽은 참고용으로만 남긴다.
+supabase/
+CONTEXT.md
+check-key.sh
+onboarding.html

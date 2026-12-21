@@ -4,7 +4,7 @@
 
    VERSION 은 index.html 의 APP_VERSION 과 같아야 한다. 둘 다 올려야
    새 판이 내려간다. */
-var VERSION = "2026.12.21-16";
+var VERSION = "2026.12.21-17";
 var V = "earboda-" + VERSION;
 var CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 
@@ -34,6 +34,9 @@ self.addEventListener("message", function (e) {
 self.addEventListener("fetch", function (e) {
   var req = e.request;
   if (req.method !== "GET") return;
+
+  // 토큰 발급은 절대 가로채지도 저장하지도 않는다. 임시키는 한 시간짜리다.
+  if (new URL(req.url).pathname.indexOf("/api/") === 0) return;
 
   var isPage = req.mode === "navigate" ||
                req.destination === "document" ||
