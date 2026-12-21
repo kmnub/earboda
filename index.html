@@ -533,6 +533,17 @@
       <button class="btn small" id="panelAdd">＋ 사람 추가</button>
     </div>
     <div class="sec">
+      <h3>백업</h3>
+      <div class="pair">
+        <button class="btn small" id="expBtn">내보내기</button>
+        <button class="btn small" id="impBtn">불러오기</button>
+      </div>
+      <input type="file" id="impFile" accept="application/json,.json" hidden>
+      <p class="hint" id="backupCue">기기를 바꾸거나 저장소가 지워져도 되살릴 수 있습니다.</p>
+    </div>
+
+    <div id="adminOnly" hidden>
+    <div class="sec">
       <h3>받아쓰기 방식</h3>
       <div class="sizer" id="engRow">
         <button data-eng="web" aria-pressed="true">기본</button>
@@ -562,15 +573,6 @@
       <p class="hint" id="engCue">기본은 공짜지만 누가 말했는지 못 나눕니다.</p>
     </div>
 
-    <div class="sec">
-      <h3>백업</h3>
-      <div class="pair">
-        <button class="btn small" id="expBtn">내보내기</button>
-        <button class="btn small" id="impBtn">불러오기</button>
-      </div>
-      <input type="file" id="impFile" accept="application/json,.json" hidden>
-      <p class="hint" id="backupCue">기기를 바꾸거나 저장소가 지워져도 되살릴 수 있습니다.</p>
-    </div>
 
     <div class="sec">
       <h3>이 기기에서 되는 것</h3>
@@ -578,6 +580,7 @@
       <button class="btn small" id="micTest">마이크 확인</button>
       <button class="btn small" id="srTest">음성 인식 시험</button>
       <p class="hint" id="srCue">말이 안 받아써지면 이걸 눌러 무엇이 막혔는지 보세요.</p>
+    </div>
     </div>
     <div class="sec">
       <h3>앱</h3>
@@ -648,7 +651,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-18";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-20";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -2234,6 +2237,33 @@
 
   function verCue(t) { var e = document.getElementById("verCue"); if (e) e.textContent = t; }
   document.getElementById("verLabel").textContent = APP_VERSION;
+
+  /* 쓰는 사람과 맞추는 사람이 다르다. 받아쓰기 방식·암호·연결 시험이
+     어르신 화면에 보이면 잘못 눌러 화자 구분이 꺼지고, 왜 안 되는지
+     아무도 모르게 된다. 버전을 다섯 번 눌러야 열린다. */
+  (function () {
+    var box = document.getElementById("adminOnly");
+    var lab = document.getElementById("verLabel");
+    var hits = 0, timer = null;
+    lab.style.cursor = "pointer";
+    lab.addEventListener("click", function () {
+      if (!box.hidden) return;
+      hits++;
+      clearTimeout(timer);
+      timer = setTimeout(function () { hits = 0; }, 2000);
+      if (hits >= 5) {
+        hits = 0;
+        box.hidden = false;
+        paintAuth();
+        drawChecks();
+        box.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+    // 닫으면 다시 숨는다. 켜 둔 채로 건네면 숨긴 의미가 없다.
+    document.getElementById("closePanel").addEventListener("click", function () {
+      box.hidden = true;
+    });
+  })();
 
   function applyUpdate() {
     if (reloading) return;

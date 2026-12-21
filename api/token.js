@@ -27,6 +27,14 @@ export default async function handler(req, res) {
   const CODE = process.env.ACCESS_CODE;
   if (!KEY) return res.status(500).json({ error: "server-not-configured" });
 
+  // 다른 사이트의 스크립트가 불러가는 것은 막는다. 위조할 수는 있으니
+  // 이것만으로 안전하지는 않다 — 진짜 문지기는 암호다.
+  const origin = req.headers.origin;
+  if (origin && !/^https:\/\/(earboda[\w-]*\.vercel\.app|localhost(:\d+)?)$/.test(origin) &&
+      !/^http:\/\/localhost(:\d+)?$/.test(origin)) {
+    return res.status(403).json({ error: "bad-origin" });
+  }
+
   if (CODE) {
     const body = typeof req.body === "string" ? safeParse(req.body) : req.body || {};
     if (body.code !== CODE) return res.status(403).json({ error: "bad-code" });
