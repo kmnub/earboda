@@ -543,7 +543,8 @@
           <button class="btn small" id="smSave">저장</button>
           <button class="btn small" id="smTest">연결 시험</button>
         </div>
-        <p class="hint" id="smCue">키는 이 기기에만 저장됩니다. 잃어버리면 Speechmatics에서 다시 발급하세요.</p>
+        <button class="btn small" id="smLink" style="margin-top:8px">다른 기기에 보낼 링크 만들기</button>
+        <p class="hint" id="smCue">키는 이 기기에만 저장됩니다. 여러 기기에서 쓰려면 아래 링크를 만들어 보내세요.</p>
       </div>
       <p class="hint" id="engCue">기본은 공짜지만 누가 말했는지 못 나눕니다.</p>
     </div>
@@ -634,7 +635,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.21-13";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.21-14";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1888,6 +1889,20 @@
     try { localStorage.setItem("smKey", v); } catch (e) {}
     document.getElementById("smCue").textContent = v ? "저장했습니다." : "키를 지웠습니다.";
   });
+  // 가족 기기마다 긴 키를 손으로 넣게 할 수는 없다. 링크 한 번이면 끝나게 한다.
+  // 키가 대화 기록에 남는 것은 감수한다 — 저장소가 공개라 페이지에는 넣을 수 없다.
+  document.getElementById("smLink").addEventListener("click", function () {
+    var b = this, cue = document.getElementById("smCue");
+    var v = document.getElementById("smKey").value.trim();
+    if (!v) { cue.textContent = "키를 먼저 넣어주세요."; return; }
+    try { localStorage.setItem("smKey", v); } catch (e) {}
+    var url = location.origin + location.pathname + "#k=" + encodeURIComponent(v);
+    var ok = function () { b.textContent = "복사했습니다 — 가족에게 보내세요"; setTimeout(function () { b.textContent = "다른 기기에 보낼 링크 만들기"; }, 3000); };
+    if (navigator.share) { navigator.share({ text: url }).then(ok).catch(function () {}); return; }
+    if (navigator.clipboard) { navigator.clipboard.writeText(url).then(ok).catch(function () { cue.textContent = url; }); return; }
+    cue.textContent = url;
+  });
+
   document.getElementById("smTest").addEventListener("click", function () {
     var cue = document.getElementById("smCue"), v = document.getElementById("smKey").value.trim();
     if (!v) { cue.textContent = "키를 먼저 넣어주세요."; return; }
@@ -2045,6 +2060,17 @@
   });
 
   /* ── 시작 ────────────────────────────────────────────────────────── */
+
+  // #k=... 로 들어왔으면 키를 받아 넣고 주소에서 지운다 (기록에 남기지 않는다)
+  (function () {
+    var m = /[#&]k=([^&]+)/.exec(location.hash || "");
+    if (!m) return;
+    try {
+      localStorage.setItem("smKey", decodeURIComponent(m[1]));
+      localStorage.setItem("engine", "sm");
+    } catch (e) {}
+    try { history.replaceState(null, "", location.pathname); } catch (e) { location.hash = ""; }
+  })();
 
   var done = false;
   try { done = localStorage.getItem("setupDone") === "1"; } catch (e) {}
