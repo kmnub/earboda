@@ -1389,6 +1389,18 @@
            (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
   }
 
+  var persisted = null, usedMB = null;
+  function probeStorage() {
+    try {
+      if (navigator.storage && navigator.storage.persisted)
+        navigator.storage.persisted().then(function (v) { persisted = v; drawChecks(); });
+      if (navigator.storage && navigator.storage.estimate)
+        navigator.storage.estimate().then(function (e) {
+          if (e && e.usage != null) { usedMB = e.usage; drawChecks(); }
+        });
+    } catch (e) {}
+  }
+
   function drawChecks() {
     var inFrame = false;
     try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
@@ -1399,7 +1411,11 @@
       ["화면 꺼짐 방지", "wakeLock" in navigator, ""],
       ["화자 구분", false, "서버 연결 전까지"],
       // 사파리 탭의 저장소는 7일 안 쓰면 지워진다. 홈 화면 앱은 따로 보관된다.
-      ["등록 보관", standalone(), standalone() ? "홈 화면 앱 — 유지됨" : "사파리 탭 — 7일 미사용 시 삭제"]
+      ["등록 보관", standalone(),
+        standalone() ? "앱으로 설치됨 — 유지됨"
+                     : (IS_IOS ? "사파리 탭 — 7일 미사용 시 삭제" : "브라우저 탭 — 홈 화면에 추가하면 안전")],
+      ["저장 보호", persisted, persisted === null ? "확인 중" : (persisted ? "브라우저가 안 지움" : "공간이 모자라면 지워질 수 있음")],
+      ["쓴 용량", usedMB != null ? true : null, usedMB != null ? kb(usedMB) : "확인 중"]
     ];
     var el = document.getElementById("checks");
     el.textContent = "";
@@ -1424,7 +1440,7 @@
     });
   });
 
-  document.getElementById("openPanel").addEventListener("click", function () { drawRoster(); drawChecks(); panel.hidden = false; });
+  document.getElementById("openPanel").addEventListener("click", function () { drawRoster(); probeStorage(); drawChecks(); panel.hidden = false; });
   document.getElementById("closePanel").addEventListener("click", function () { panel.hidden = true; });
 
   /* ══ 첫 설정 ══════════════════════════════════════════════════════ */
