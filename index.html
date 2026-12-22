@@ -646,7 +646,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-7";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-8";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -883,7 +883,7 @@
     }
 
     var ws = null, ctx = null, node = null, src = null, stream = null;
-    var alive = true, started = false, tick = null, t0 = 0;
+    var alive = true, tick = null, t0 = 0;
     var sent = 0, waitT = null;        // 보낸 소리 묶음 수 / 답을 기다리는 시계
     var got = {};      // 문장을 밀고 나간 공로 (이걸로 누구를 저장할지 고른다)
     var seen = {};     // 그냥 들린 말 (소리가 들어오긴 했는지 보는 용도)
@@ -1007,7 +1007,7 @@
           var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
 
           if (m.message === "RecognitionStarted") {
-            started = true; t0 = Date.now();
+            t0 = Date.now();
             ui.cue("위 문장을 소리 내어 읽어주세요");
             node.go();
 

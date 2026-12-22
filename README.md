@@ -26,6 +26,7 @@ check-key.sh            키 점검 — ~/.earboda-key 를 읽고 화면에 찍�
 
 `index.html` 의 `APP_VERSION` 과 `sw.js` 의 `VERSION` 을 **둘 다** 올린다.
 안 올리면 이미 설치된 기기에 새 판이 내려가지 않는다.
+`test.mjs` 를 돌려 보고 올린다 (쓰는 법은 파일 첫머리에).
 
 ```sh
 vercel deploy --prod
