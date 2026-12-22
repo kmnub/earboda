@@ -1,0 +1,167 @@
+// 회귀 시험. 가짜 Speechmatics 로 돌린다. 준비: npm i --no-save playwright
+// 실행: node test.mjs [chromium|webkit]   (python3 -m http.server 8731 을 먼저 띄운다)
+import assert from 'node:assert';
+import * as pw from 'playwright';
+const kind = process.argv[2] || 'chromium';
+// 크롬은 마이크가 정말 잡혀야 손가락 없이 소리 길을 연다. 가짜 스트림으로는 그 길을 못 본다.
+const b = await pw[kind].launch(kind === 'chromium' ? { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {});
+const U = process.env.URL || 'http://127.0.0.1:8731/index.html';
+const me = { id: 'p0', name: '나', tone: 't4', on: true, inRoom: true, isMe: true };
+const minsu = { id: 'p1', name: '민수', tone: 't1', on: true, inRoom: true };
+const PH = '오늘 점심에 뭐 드셨어요 저는 국수 먹었는데 생각보다 괜찮더라고요';
+const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1';
+
+async function open(o) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, ...(o.ios ? { userAgent: IOS } : {}), ...(kind === 'chromium' ? { permissions: ['microphone'] } : {}) });
+  const p = await ctx.newPage(); p.errs = [];
+  p.on('pageerror', e => p.errs.push(String(e)));
+  await p.addInitScript((O) => {
+    if (!sessionStorage.seeded) {
+      sessionStorage.seeded = 1;
+      const L = { engine: 'sm', smCode: 'XXXXXX', people: JSON.stringify(O.people), ...(O.done ? { setupDone: '1' } : {}), ...(O.ls || {}) };
+      for (const k in L) localStorage.setItem(k, L[k]);
+    }
+    window.loads = sessionStorage.loads = +(sessionStorage.loads || 0) + 1;
+    if (O.ios) Object.defineProperty(navigator, 'standalone', { value: true });
+    if (O.noSR) for (const k of ['SpeechRecognition', 'webkitSpeechRecognition']) Object.defineProperty(window, k, { value: undefined });
+    if (navigator.permissions) navigator.permissions.query = async () => ({ state: O.prompt ? 'prompt' : 'granted' });
+    const rf = window.fetch; window.tok = 0;
+    window.fetch = async (u, x) => String(u).includes('/api/token')
+      ? (tok++, window.badCode ? new Response('{"error":"bad-code"}', { status: 403 }) : new Response('{"key_value":"T"}')) : rf(u, x);
+    window.asks = 0;
+    const real = O.real && navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const gum = async (want) => { asks++; if (O.deny) throw new DOMException('x', 'NotAllowedError'); if (real) return real(want);
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const c = new AC(), d = c.createMediaStreamDestination(), s = c.createOscillator(); s.connect(d); s.start(); c.resume(); return d.stream; };
+    if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', { value: {} });
+    (window.MediaDevices ? MediaDevices.prototype : navigator.mediaDevices).getUserMedia = gum;   // WebKit 은 인스턴스에 건 것을 잃는다
+    window.S = [];
+    window.WebSocket = class { constructor() { S.push(this); this.sent = []; this.n = 0; this.readyState = 0; this.bufferedAmount = 0;
+        setTimeout(() => { if (this.readyState) return; if (window.netDown) { this.drop(); return; } this.readyState = 1; this.onopen && this.onopen(); }, 20); }
+      send(d) { if (typeof d !== 'string') { this.n++; return; } d = JSON.parse(d); this.sent.push(d);
+        if (d.message === 'StartRecognition') setTimeout(() => this.msg({ message: 'RecognitionStarted' }), 20); }
+      close() { this.readyState = 3; } drop() { this.readyState = 3; this.onclose && this.onclose({}); }
+      msg(o) { this.onmessage && this.onmessage({ data: JSON.stringify(o) }); } };
+    window.last = () => S[S.length - 1];
+    window.live = () => S.filter(w => w.readyState < 2).length;
+    window.say = (sp, t, part, c = .95) => last().msg({ message: part ? 'AddPartialTranscript' : 'AddTranscript', results: t.split(' ').map(w => ({ type: 'word', alternatives: [{ content: w, speaker: sp, confidence: c }] })) });
+    window.utts = () => [...document.querySelectorAll('.utt')].map(u => u.querySelector('.nameplate').textContent + ': ' + u.querySelector('.said').textContent);
+    window.P = () => JSON.parse(localStorage.people);
+  }, { ...o, real: kind === 'chromium' });
+  await p.goto(U); await p.waitForTimeout(1500);
+  // Playwright WebKit 은 이 맥에서 빈 페이지의 단추도 못 누른다. DOM 으로 누른다.
+  if (kind === 'webkit') {
+    p.click = s => p.evaluate(s => document.querySelector(s).click(), s);
+    const loc = p.locator.bind(p), wrap = l => { const nth = l.nth.bind(l); l.click = () => l.evaluate(e => e.click()); l.nth = i => wrap(nth(i)); l.first = () => l.nth(0); return l; };
+    p.locator = s => wrap(loc(s));
+  }
+  p.ms = t => p.waitForTimeout(t);
+  p.btn = () => p.locator('#micBtn').innerText();
+  p.js = c => p.evaluate(c => { document.querySelector(c).click(); }, c);
+  return p;
+}
+let n = 0, bad = 0;
+async function T(name, o, fn) {
+  if (o.audio && kind === 'webkit') { console.log('  --  ' + name + ' (진짜 마이크가 없어 건너뜀)'); return; }
+  const p = await open({ people: [me], done: 1, ...o });
+  try { await fn(p); assert.deepEqual(p.errs, []); n++; console.log('  ok  ' + name); }
+  catch (e) { bad++; console.log('  !!  ' + name + '\n      ' + String(e.message).split('\n').slice(0, 8).join('\n      ')); }
+  await p.context().close();
+}
+
+await T('켜면 저절로 듣고, 소리가 흐르고, 새로고침하지 않는다', { audio: 1 }, async p => {
+  assert.match(await p.btn(), /정지/); await p.ms(1500);
+  assert.ok(await p.evaluate(() => last().n > 0)); assert.equal(await p.evaluate(() => loads), 1);
+});
+await T('끊기면 알리고 스스로 다시 붙는다, 자막은 남는다', {}, async p => {
+  await p.evaluate(() => { say('S1', '아버님 식사하셨어요'); last().drop(); });
+  assert.match(await p.btn(), /다시 연결/); assert.ok(await p.locator('#blocked').isVisible());
+  await p.ms(2500); assert.match(await p.btn(), /정지/); assert.ok(!await p.locator('#blocked').isVisible());
+  assert.equal(await p.evaluate(() => live()), 1); assert.equal((await p.evaluate(() => utts())).length, 1);
+});
+await T('사용량이 바닥나면 되풀이하지 않고 까닭을 남긴다', {}, async p => {
+  await p.evaluate(() => last().msg({ message: 'Error', type: 'timelimit_exceeded', reason: 'x' }));
+  await p.ms(4000); assert.equal(await p.evaluate(() => live()), 0);
+  assert.match(await p.locator('#blocked').innerText(), /사용량을 다/);
+});
+await T('소리가 도중에 끊긴 것을 알아챈다', { audio: 1 }, async p => {
+  await p.evaluate(() => { last().send = () => { throw 0 }; }); await p.ms(11000); p.errs.length = 0;
+  assert.ok(await p.evaluate(() => S.length > 1));
+});
+await T('연결 중 연타해도 하나만 붙는다', {}, async p => {
+  await p.js('#micBtn'); await p.evaluate(() => { for (let i = 0; i < 5; i++) document.getElementById('micBtn').click(); });
+  await p.ms(900); assert.equal(await p.evaluate(() => live()), 1); assert.match(await p.btn(), /정지/);
+});
+await T('사람이 멈춘 것은 인터넷이 돌아와도 켜지 않는다', {}, async p => {
+  await p.js('#micBtn'); await p.evaluate(() => dispatchEvent(new Event('online'))); await p.ms(700);
+  assert.equal(await p.evaluate(() => live()), 0);
+});
+await T('조각의 화자가 뒤집혀도 같은 말이 두 번 남지 않는다', {}, async p => {
+  await p.evaluate(() => { say('S1', '안녕하세요 반갑습니다'); say('S2', '아 배고프다 밥 먹자', 1); say('S1', '아 배고프다 밥 먹자'); });
+  assert.deepEqual(await p.evaluate(() => utts()), ['나: 안녕하세요 반갑습니다 아 배고프다 밥 먹자']);
+  await p.evaluate(() => { say('S1', '또', 1); say('S1', '또 하나', 1); say('S1', '또 하나'); });
+  assert.match((await p.evaluate(() => utts()))[0], /먹자 또 하나$/); assert.equal((await p.evaluate(() => P())).length, 1);
+});
+await T('끼어든 말은 따로 서고, 끄면 접힌다', { people: [{ ...me, spk: ['M'] }, { ...minsu, spk: ['A'] }] }, async p => {
+  assert.deepEqual(await p.evaluate(() => last().sent[0].transcription_config.speaker_diarization_config.speakers.map(s => s.label)), ['나', '민수']);
+  await p.evaluate(() => { say('나', '안녕하세요'); say('S1', '아 배고프다 밥'); say('민수', '반갑습니다'); say('UU', '그래요'); });
+  assert.deepEqual(await p.evaluate(() => utts()), ['나: 안녕하세요', '사람 1: 아 배고프다 밥', '민수: 반갑습니다 그래요']);
+  await p.locator('.chip-eye').nth(2).click(); assert.equal(await p.locator('.folded').count(), 1);
+});
+await T('대화 중 이름을 지으면 목소리를 기억하고, 옛 이름표로 와도 그 사람이다', { people: [{ ...me, spk: ['M'] }] }, async p => {
+  await p.evaluate(() => say('S1', '처음 뵙겠습니다 안녕하세요'));
+  await p.locator('.chip-name').nth(1).click(); await p.fill('#sheetName', '손자'); await p.click('#sheetSave');
+  assert.ok(await p.evaluate(() => last().sent.some(m => m.message === 'GetSpeakers')));
+  await p.evaluate(() => last().msg({ message: 'SpeakersResult', speakers: [{ label: '나', speaker_identifiers: ['Z'] }, { label: 'S1', speaker_identifiers: ['G'] }] }));
+  assert.deepEqual((await p.evaluate(() => P())).map(x => [x.name, x.spk]), [['나', ['M']], ['손자', ['G']]]);
+  await p.locator('.chip-name').nth(0).click(); await p.fill('#sheetName', '할아버지'); await p.click('#sheetSave');
+  await p.evaluate(() => say('나', '나도 반갑다')); assert.equal((await p.evaluate(() => P())).length, 2);
+});
+const enroll = async (p) => {
+  await p.ms(700); await p.evaluate(t => say('S1', t, 1), PH);             // 조각만으로 다 읽음
+  assert.ok(await p.evaluate(() => last().sent.some(m => m.message === 'EndOfStream' && m.last_seq_no === last().n)));
+  await p.evaluate(t => { say('S2', t); last().msg({ message: 'SpeakersResult', speakers: [{ label: 'S2', speaker_identifiers: ['OK'] }] }); }, PH);  // 확정 때 이름표가 바뀜
+};
+await T('듣는 중 등록하면 받아쓰기를 멈췄다가 되살린다', {}, async p => {
+  await p.locator('.chip-name').first().click(); await p.click('#recBtn'); await p.ms(300);
+  assert.equal(await p.evaluate(() => live()), 1); await enroll(p);
+  assert.match(await p.locator('#guideCue').innerText(), /기억했습니다/); assert.deepEqual((await p.evaluate(() => P()))[0].spk, ['OK']);
+  await p.ms(1200); assert.equal(await p.evaluate(() => live()), 1); assert.match(await p.btn(), /정지/);
+  assert.deepEqual(await p.evaluate(() => last().sent[0].transcription_config.speaker_diarization_config.speakers[0].speaker_identifiers), ['OK']);
+});
+await T('등록 중 끊기면 바로 알린다', {}, async p => {
+  await p.locator('.chip-name').first().click(); await p.click('#recBtn'); await p.ms(700);
+  await p.evaluate(() => last().drop()); assert.match(await p.locator('#guideCue').innerText(), /끊겼/);
+});
+await T('첫 설정에서 다른 사람도 문장을 보며 등록한다', { done: 0, people: [me, minsu] }, async p => {
+  for (const s of ['#s1 [data-go="2"]', '#s2 [data-go="3"]', '#s3 [data-go="4"]']) { await p.click(s); await p.ms(150); }
+  await p.locator('#setupPeople .btn').first().click(); await p.click('#recBtn');
+  assert.match(await p.locator('#guideScript').innerText(), /국수/); await enroll(p);
+  assert.deepEqual((await p.evaluate(() => P()))[1].spk, ['OK']); await p.click('#sheetClose'); await p.ms(200);
+  assert.match(await p.locator('#setupPeople').innerText(), /기억함/);
+  await p.click('#s4 [data-go="5"]'); await p.click('#finishSetup'); await p.ms(900); assert.match(await p.btn(), /정지/);
+});
+await T('모두 지우면 자막도 정말 없다, 연결은 남는다', {}, async p => {
+  await p.evaluate(() => say('S1', '지워져야 할 이야기입니다')); await p.evaluate(() => document.getElementById('wipeYes').click()); await p.ms(2500);
+  const l = await p.evaluate(() => [localStorage.talk || '', localStorage.smCode, localStorage.setupDone || '']);
+  assert.ok(!l[0].includes('이야기')); assert.equal(l[1], 'XXXXXX'); assert.equal(l[2], '');
+});
+await T('사람 지우기는 한 번 더 묻는다', { people: [me, minsu] }, async p => {
+  await p.locator('.chip-name').nth(1).click(); await p.click('#sheetDel'); assert.equal((await p.evaluate(() => P())).length, 2);
+  await p.click('#sheetDel'); assert.equal((await p.evaluate(() => P())).length, 1);
+});
+await T('브라우저 음성 인식이 없어도 화자 구분은 된다', { noSR: 1 }, async p => {
+  assert.ok(!await p.locator('#micBtn').isDisabled()); assert.match(await p.btn(), /정지/);
+});
+await T('마이크가 막히면 되풀이하지 않고 알린다', { deny: 1 }, async p => {
+  await p.ms(2500); assert.equal(await p.evaluate(() => asks), 1); assert.match(await p.locator('#blocked').innerText(), /마이크가 막혀/);
+});
+await T('기기에 남은 긴 키를 지우고, 엉뚱한 #주소가 암호를 덮지 않는다', { ls: { smKey: 'LONGKEY', smAuth: 'key', smUrl: 'https://dead.example' } }, async p => {
+  assert.match(await p.btn(), /정지/); await p.evaluate(() => { location.hash = 'somewhere'; }); await p.reload(); await p.ms(1200);
+  assert.equal(await p.evaluate(() => localStorage.smKey ?? 'none'), 'none'); assert.equal(await p.evaluate(() => localStorage.smCode), 'XXXXXX');
+});
+await T('아이폰 설치본은 멈췄다 켜도 마이크를 다시 묻지 않는다', { ios: 1, prompt: 1 }, async p => {
+  assert.match(await p.btn(), /눌러서/); await p.click('#micBtn'); await p.ms(700); await p.click('#micBtn'); await p.ms(200);
+  await p.click('#micBtn'); await p.ms(700); assert.equal(await p.evaluate(() => asks), 1); assert.match(await p.btn(), /정지/);
+});
+console.log(`${kind}: ${n} 통과, ${bad} 실패`); await b.close(); process.exit(bad ? 1 : 0);

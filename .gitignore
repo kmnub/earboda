@@ -12,3 +12,4 @@ secrets*
 # 키는 홈 폴더에만 둔다
 .earboda-key
 .vercel
+node_modules

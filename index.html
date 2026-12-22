@@ -15,9 +15,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <title>EARBODA</title>
 <script>try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <style>
   *,*::before,*::after{box-sizing:border-box}
   html,body{margin:0;padding:0}
@@ -53,7 +51,7 @@
 
     --read-size: 36px;
     --r-card: 16px; --r-box: 12px; --r-ctrl: 8px;
-    --font: Pretendard, "Pretendard Variable", "Noto Sans KR",
+    --font: "Pretendard Variable", Pretendard, "Noto Sans KR",
             -apple-system, "Apple SD Gothic Neo", system-ui, sans-serif;
   }
 
@@ -148,8 +146,6 @@
   /* 읽은 데까지 또렷해진다 — 어디까지 읽었는지 글 자체가 알려준다 */
   .rec .script .w { color: var(--ink-3); transition: color .12s linear; }
   .rec .script .w.read { color: var(--ink); font-weight: 600; }
-  .rec .heard { font-size: 16px; line-height: 1.6; color: var(--ink-2); min-height: 48px; word-break: keep-all; }
-  .rec .heard:empty::before { content: "무슨 말이든 괜찮습니다"; color: var(--ink-3); }
 
   /* ── 사람 줄 ───────────────────────────────────────────────────────── */
   .plist { display: grid; gap: 8px; }
@@ -418,7 +414,6 @@
       <p class="sub">내가 한 말도 자막에 나옵니다. 목소리를 기억해 두어야 구분됩니다.</p>
       <div class="rec" style="--c:var(--t1)">
         <div class="script" id="meScript"></div>
-        <div class="heard" id="meHeard" hidden></div>
         <div class="meter"><i id="meMeter"></i></div>
         <div class="cue" id="meCue"></div>
         <button class="btn small" id="meEnd" hidden>이만하면 됐어요</button>
@@ -571,19 +566,7 @@
         <button data-eng="sm" aria-pressed="false">화자 구분</button>
       </div>
       <div id="smBox" hidden>
-        <div class="sizer" id="authRow" style="margin-bottom:8px">
-          <button data-auth="srv" aria-pressed="true">토큰 서버</button>
-          <button data-auth="key" aria-pressed="false">내 키 직접</button>
-        </div>
-        <div id="srvBox">
-          <input id="smCode" type="password" autocomplete="off" placeholder="암호">
-          <details style="margin-top:8px">
-            <summary class="hint" style="cursor:pointer">발급소를 다른 데 두었다면</summary>
-            <input id="smUrl" type="url" autocomplete="off" placeholder="토큰 서버 주소 (비우면 이 앱과 같은 곳)" style="margin-top:8px">
-          </details>
-        </div>
-        <input id="smKey" type="password" autocomplete="off" placeholder="Speechmatics API 키" hidden>
-        <button class="btn small" id="smJwt" style="margin-top:8px" hidden>이 키로 임시키가 나오는지 보기</button>
+        <input id="smCode" type="password" autocomplete="off" placeholder="암호">
         <div class="pair" style="margin-top:8px">
           <button class="btn small" id="smSave">저장</button>
           <button class="btn small" id="smTest">연결 시험</button>
@@ -641,7 +624,6 @@
     <button class="btn small" id="recBtn">목소리 기억시키기</button>
     <div class="rec" id="guide" hidden>
       <div class="script" id="guideScript"></div>
-      <div class="heard" id="guideHeard" hidden></div>
       <div class="meter"><i id="guideMeter"></i></div>
       <div class="cue" id="guideCue"></div>
       <button class="btn small" id="guideEnd" hidden>이만하면 됐어요</button>
@@ -673,7 +655,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-4";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-5";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -683,8 +665,8 @@
 
   /* people[] 는 '보관함'이다. inRoom 인 사람만 칩에 뜬다.
      오늘 안 온 사람은 보관함에 남고 칩에서는 빠진다. */
-  var people = [], entries = [], timers = [];
-  var playing = false, listening = false, seq = 0, pidSeq = 0;
+  var people = [], entries = [];
+  var listening = false, seq = 0, pidSeq = 0;
 
   function isNameless(p) { return /^사람\s*\d+$/.test(p.name); }
   function nextName() {
@@ -878,18 +860,10 @@
     return done;
   }
 
-  var SRX = window.SpeechRecognition || window.webkitSpeechRecognition;
-
   /* 등록 — 소리 파일이 아니라 '화자 식별자' 를 받아 둔다.
      Speechmatics 가 get_speakers 로 내주는 짧은 문자열이고, 다음 세션에
      speakers 로 돌려주면 그 사람 말에 이름이 붙어서 온다.
      40초짜리 음성을 들고 있을 이유가 없다. */
-  // 자유 발화는 길어진다. 화면에는 끝자락만 보여준다.
-  function tail(t) {
-    t = (t || "").trim();
-    return t.length > 60 ? "…" + t.slice(-60) : t;
-  }
-
   /* 등록 화면 둘(온보딩·사람 팝업)이 같은 일을 한다. 끝내기 단추를
      붙였다 뗐다 하는 것도 같으니 한 군데서 만든다. */
   function endBtnHooks(id) {
@@ -900,8 +874,10 @@
       onEnd: function (f) { fn = f; el.hidden = true; }
     };
   }
+  var meHooks = endBtnHooks("meEnd"), guideHooks = endBtnHooks("guideEnd");
 
   var enrolling = null;              // 지금 돌고 있는 등록 (하나뿐이어야 한다)
+  var resumeMic = false;             // 등록하느라 멈춘 받아쓰기를 끝나고 되살린다
 
   function recordVoice(p, ui) {
     if (enrolling) { try { enrolling(); } catch (e) {} }
@@ -909,19 +885,22 @@
     var heardBy = {}, readMax = 0;     // 사람별로 쌓은 말
     if (!smReady()) {
       ui.early(false);
-      ui.phase(1, WORDS, 0, "");
+      ui.phase(WORDS, 0);
       ui.cue("아직 화자 구분이 연결되지 않아 목소리를 기억할 수 없습니다.");
       ui.done(false);
       return;
     }
 
     var ws = null, ctx = null, node = null, src = null, stream = null;
-    var alive = true, started = false, tick = null, t0 = 0, phase = 1;
+    var alive = true, started = false, tick = null, t0 = 0;
     var sent = 0, waitT = null;        // 보낸 소리 묶음 수 / 답을 기다리는 시계
     var got = {};      // 문장을 밀고 나간 공로 (이걸로 누구를 저장할지 고른다)
     var seen = {};     // 그냥 들린 말 (소리가 들어오긴 했는지 보는 용도)
     var asked = false;
     enrolling = cleanup;
+    // 마이크 하나를 둘이 쓰면 아이폰에서는 한쪽이 먹통이 된다.
+    if (wantMic) { resumeMic = true; stopMic(); }
+    primeCtx();
 
     // 이만큼 들으면 목소리를 가릴 만하다 / 이만큼이면 그만 묻는다
     var MIN_SEC = 14, MAX_SEC = 30;
@@ -936,7 +915,6 @@
          켠 채 답을 기다리면 서로 마주 보고 멈춰 선다 — 끝없이 도는 것처럼
          보이던 까닭이다. 소리를 끊고 끝났다고 알려야 답이 온다. */
       if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) {} }
-      if (stream) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
       try {
         ws.send(JSON.stringify({ message: "GetSpeakers", final: true }));
         ws.send(JSON.stringify({ message: "EndOfStream", last_seq_no: sent }));
@@ -957,8 +935,11 @@
       try { if (src) src.disconnect(); } catch (e) {}
       if (ws) { ws.onmessage = ws.onerror = ws.onclose = ws.onopen = null; try { ws.close(); } catch (e) {} }
       if (ctx && ctx.state !== "closed") { try { var pr = ctx.close(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
-      if (stream) stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      releaseMic(stream);
       ws = ctx = node = src = stream = null;
+      setTimeout(function () {
+        if (resumeMic && !enrolling) { resumeMic = false; startMic(); }
+      }, 300);
     }
     function fail(msg) { if (!alive) return; cleanup(); ui.early(false); ui.cue(msg); ui.done(false); }
     function dead() { return !alive || (ui.cancelled && ui.cancelled()); }
@@ -1000,17 +981,16 @@
       ui.done(true);
     }
 
-    ui.phase(1, WORDS, 0, "");
+    ui.phase(WORDS, 0);
     ui.cue("마이크를 허용해 주세요");
     ui.meter(0);
 
-    navigator.mediaDevices.getUserMedia({ audio: MIC_WANT }).then(function (st) {
-      if (dead()) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+    askMic().then(function (st) {
+      if (dead()) { releaseMic(st); cleanup(); return; }
       stream = st;
       ctx = takeCtx();
-      var rate = ctx.sampleRate;
       return smToken().then(function (tok) {
-        if (!tok) throw new Error("no-key");
+        if (dead()) { cleanup(); return; }
         ws = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(tok));
         ws.binaryType = "arraybuffer";
 
@@ -1034,34 +1014,10 @@
           if (m.message === "RecognitionStarted") {
             started = true; t0 = Date.now();
             ui.cue("위 문장을 소리 내어 읽어주세요");
-            // 등록은 한 사람만 말하는 자리라 같은 변환기를 쓴다
             src = ctx.createMediaStreamSource(stream);
-            node = ctx.createScriptProcessor(4096, 1, 1);
-            var ratio = rate / 16000, carry = 0;
-            node.onaudioprocess = function (e) {
-              if (!ws || ws.readyState !== 1 || !started) return;
-              var inp = e.inputBuffer.getChannelData(0), out, i;
-              if (ratio === 1) {
-                out = new Int16Array(inp.length);
-                for (i = 0; i < inp.length; i++) {
-                  out[i] = Math.max(-32768, Math.min(32767, Math.round(inp[i] * 32767)));
-                }
-              } else {
-                var n = Math.floor((inp.length - carry) / ratio);
-                if (n <= 0) return;
-                out = new Int16Array(n);
-                var pos = carry;
-                for (i = 0; i < n; i++) {
-                  var idx = Math.floor(pos), frac = pos - idx;
-                  var av = inp[idx] || 0, bv = inp[idx + 1] !== undefined ? inp[idx + 1] : av;
-                  out[i] = Math.max(-32768, Math.min(32767, Math.round((av + (bv - av) * frac) * 32767)));
-                  pos += ratio;
-                }
-                carry = Math.max(0, pos - inp.length);
-              }
-              try { ws.send(out.buffer); sent++; } catch (err) {}
-            };
-            cutHighs(ctx, src).connect(node); node.connect(ctx.destination);
+            node = pump(ctx, src, function (buf) {
+              if (ws && ws.readyState === 1) { ws.send(buf); sent++; }
+            });
 
             tick = setInterval(function () {
               if (dead()) { cleanup(); ui.done(false); return; }
@@ -1071,7 +1027,7 @@
                  뒤에는 본인이 끝낼 수 있게 한다 — 남은 초를 세며 기다리게
                  하면 다 된 줄 알고 화면을 떠난다. */
               if (sec >= MIN_SEC) ui.early(true);
-              if (phase === 1 && sec >= MIN_SEC) {
+              if (sec >= MIN_SEC) {
                 ui.cue("다 읽으셨으면 끝내기를 눌러주세요");
               }
               if (sec >= MAX_SEC) wrapUp();
@@ -1079,7 +1035,7 @@
             return;
           }
 
-          if (m.message === "Error") { fail(m.reason || m.type || "오류"); return; }
+          if (m.message === "Error") { fail(smReason(m)); return; }
           if (m.message === "SpeakersResult") { finish(m.speakers); return; }
           /* 소리가 다 끝났다는 답이 오면 목소리 결과도 곧 따라온다.
              그래도 안 오면 오래 기다릴 까닭이 없다. */
@@ -1109,63 +1065,41 @@
               }
             });
 
-            if (phase === 1) {
-              var keys = {};
-              Object.keys(heardBy).forEach(function (k) { keys[k] = 1; });
-              Object.keys(fresh).forEach(function (k) { keys[k] = 1; });
-              Object.keys(keys).forEach(function (sp) {
-                var mine = (heardBy[sp] || "") + (fresh[sp] || "");
-                var n = readSoFar(PHRASE, mine);
-                // 조각은 뒤집히기도 한다. 한 번 읽은 데서 뒤로 가지 않는다.
-                if (n > (got[sp] || 0)) got[sp] = n;
-              });
-              var lead = 0;
-              Object.keys(got).forEach(function (sp) { if (got[sp] > lead) lead = got[sp]; });
-              if (lead > readMax) readMax = lead;
-              ui.phase(1, WORDS, readMax, "");
-              if (readMax >= WORDS.length) {
-                // 다 읽었으면 거기서 끝낸다. 남은 초를 세며 기다리게 하면
-                // 다 된 줄 알고 화면을 떠나 아무것도 저장되지 않는다.
-                phase = 2;
-                ui.phase(1, WORDS, WORDS.length, "");
-                wrapUp();
-              }
-            } else {
-              var all = "";
-              Object.keys(heardBy).forEach(function (k) { all += heardBy[k]; });
-              ui.phase(2, WORDS, WORDS.length, tail(all));
-            }
+            var keys = {};
+            Object.keys(heardBy).concat(Object.keys(fresh)).forEach(function (k) { keys[k] = 1; });
+            Object.keys(keys).forEach(function (sp) {
+              // 조각은 뒤집히기도 한다. 한 번 읽은 데서 뒤로 가지 않는다.
+              got[sp] = Math.max(got[sp] || 0, readSoFar(PHRASE, (heardBy[sp] || "") + (fresh[sp] || "")));
+              readMax = Math.max(readMax, got[sp]);
+            });
+            ui.phase(WORDS, readMax);
+            /* 다 읽었으면 거기서 끝낸다. 끝낸 뒤에 오는 확정된 말도 계속
+               센다 — 조각 때와 화자 이름표가 달라질 수 있고, 저장할 사람은
+               확정된 이름표로 고른다. */
+            if (readMax >= WORDS.length) wrapUp();
           }
         };
 
         ws.onerror = function () { fail("연결하지 못했습니다"); };
-        ws.onclose = function () { if (alive && !started) fail("연결이 끊겼습니다"); };
+        ws.onclose = function () { fail("연결이 끊겼습니다. 다시 눌러주세요."); };
       });
     }).catch(function (e) {
       fail(smErr(e));
     });
   }
 
-  function paintScript(scriptId, heardId, phase, words, read, free) {
-    var el = document.getElementById(scriptId), hd = document.getElementById(heardId);
-    if (phase === 1) {
-      el.hidden = false; hd.hidden = true;
-      if (el.childElementCount !== words.length) {
-        el.textContent = "";
-        words.forEach(function (w, i) {
-          var sp = document.createElement("span");
-          sp.className = "w"; sp.textContent = w;
-          el.appendChild(sp);
-          if (i < words.length - 1) el.appendChild(document.createTextNode(" "));
-        });
-      }
-      Array.prototype.forEach.call(el.querySelectorAll(".w"), function (sp, i) {
-        sp.classList.toggle("read", i < read);
+  function paintScript(id, words, read) {
+    var el = document.getElementById(id);
+    if (el.childElementCount !== words.length) {
+      el.textContent = "";
+      words.forEach(function (w, i) {
+        var sp = document.createElement("span");
+        sp.className = "w"; sp.textContent = w;
+        if (i) el.appendChild(document.createTextNode(" "));
+        el.appendChild(sp);
       });
-    } else {
-      el.hidden = true; hd.hidden = false;
-      hd.textContent = free || "";
     }
+    Array.prototype.forEach.call(el.children, function (sp, i) { sp.classList.toggle("read", i < read); });
   }
 
   /* ── 뒤로가기 ─────────────────────────────────────────────────────
@@ -1183,7 +1117,10 @@
   function navPop() {
     var top = nav.pop();
     if (!top) return;
-    if (top.k === "panel") document.getElementById("panel").hidden = true;
+    if (top.k === "panel") {
+      document.getElementById("panel").hidden = true;
+      document.getElementById("adminOnly").hidden = true;   // 켜 둔 채 건네면 숨긴 의미가 없다
+    }
     else if (top.k === "sheet") hideSheet();
     else if (top.k === "roster") document.getElementById("rosterVeil").hidden = true;
     else if (top.k === "step") showStep(top.v);
@@ -1262,7 +1199,7 @@
       feed.appendChild(wrap);
     });
     flush();
-    if (listening || playing) drawQuiet();
+    if (listening) drawQuiet();
     if (atBottom) feed.scrollTop = feed.scrollHeight;
   }
 
@@ -1373,7 +1310,18 @@
     document.getElementById("eyeState").textContent = current.on ? "켜짐" : "꺼짐";
   }
 
-  function hideSheet() { veil.hidden = true; current = null; }
+  function hideSheet() {
+    veil.hidden = true; current = null;
+    drawSetupPeople();                // 첫 설정에서도 같은 팝업을 쓴다
+  }
+  function commitName(p) {
+    var v = sName.value.trim();
+    if (!v || v === p.name) return;
+    var stranger = isNameless(p);
+    p.name = uniqueName(v, p);
+    save(); drawChips(); drawRoster(); render();
+    if (stranger) learnVoice(p);
+  }
 
   function openPerson(p) {
     current = p;
@@ -1386,7 +1334,8 @@
     document.getElementById("guideScript").textContent = PHRASE;
     document.getElementById("guideMeter").style.width = hasVoice(p) ? "100%" : "0%";
     leaveBtn.hidden = !p.inRoom || !!p.isMe;   // 나는 내 자리를 뜨지 않는다
-    document.getElementById("sheetDel").hidden = !!p.isMe;
+    var del = document.getElementById("sheetDel");
+    del.hidden = !!p.isMe; del.dataset.sure = ""; del.textContent = "지우기";
     paintEye();
     veil.hidden = false;
     navPush("sheet");
@@ -1401,13 +1350,13 @@
     var p = current; if (!p) return;
     recBtn.disabled = true;
     guide.hidden = false;
-    var gh = endBtnHooks("guideEnd");
+    commitName(p);                    // 이름을 적고 저장을 안 눌러도 버리지 않는다
     recordVoice(p, {
       cancelled: function () { return current !== p; },
-      early: gh.early, onEnd: gh.onEnd,
+      early: guideHooks.early, onEnd: guideHooks.onEnd,
       meter: function (pct) { document.getElementById("guideMeter").style.width = pct + "%"; },
       cue: function (t) { document.getElementById("guideCue").textContent = t; },
-      phase: function (n, words, read, free) { paintScript("guideScript", "guideHeard", n, words, read, free); },
+      phase: function (words, read) { paintScript("guideScript", words, read); },
       done: function (ok) {
         recBtn.disabled = false;
         recBtn.textContent = ok ? "목소리 다시 기억시키기" : "목소리 기억시키기";
@@ -1423,12 +1372,13 @@
   });
   document.getElementById("sheetSave").addEventListener("click", function () {
     if (!current) return;
-    var v = sName.value.trim();
-    if (v) current.name = uniqueName(v, current);
-    save(); drawChips(); drawRoster(); render(); closeSheet();
+    commitName(current);
+    closeSheet();
   });
   document.getElementById("sheetDel").addEventListener("click", function () {
     if (!current) return;
+    // 기억시킨 목소리까지 사라지고 되돌릴 수 없다. 한 번 더 묻는다.
+    if (this.dataset.sure !== "1") { this.dataset.sure = "1"; this.textContent = "정말 지우기"; return; }
     people = people.filter(function (p) { return p.id !== current.id; });
     entries = entries.filter(function (e) { return e.pid !== current.id; });
     save(); drawChips(); drawRoster(); render(); closeSheet();
@@ -1436,15 +1386,10 @@
   document.getElementById("sheetClose").addEventListener("click", closeSheet);
   veil.addEventListener("click", function (e) { if (e.target === veil) closeSheet(); });
 
-  /* ── 예시 재생 ───────────────────────────────────────────────────── */
-
-  // 두 대화가 겹치는 상황. 관계를 전제하지 않는다 — 가족이든 친구든 같다.
-  function stopAll() { timers.forEach(clearTimeout); timers = []; entries.forEach(function (e) { e.live = false; }); playing = false; }
-
   /* ── 마이크 ──────────────────────────────────────────────────────── */
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, micPid = null, micStart = 0;
+  var rec = null, micPid = null;
   var micEntry = null, micFixed = "", micTouch = 0, micOpen = 0;
   var MERGE_MS = 5000;    // 잠깐 쉬었다 이어 말하면 한 덩어리다
   var BUBBLE_MS = 60000;  // 다만 한 덩어리가 끝없이 자라면 읽을 수가 없다
@@ -1459,7 +1404,13 @@
     if (micEntry && entries.indexOf(micEntry) < 0) { micEntry = null; micFixed = ""; }
   }
   var wantMic = false, wakeLock = null, failStreak = 0;
-  var srFired = false, srWatch = null;
+  var srFired = false, srWatch = null, retryT = null;
+  /* 화면 꺼짐을 막아 두므로 식탁에 두고 가면 밤새 돌며 요금과 배터리를
+     쓴다. 30분 동안 아무 말도 없으면 멈춘다. 다시 열면 저절로 켜진다. */
+  var IDLE_MS = 30 * 60000, heardAt = 0;
+  setInterval(function () { if (wantMic && Date.now() - heardAt > IDLE_MS) stopMic(); }, 60000);
+  window.addEventListener("online", function () { if (gaveUp) startMic(); });
+  window.addEventListener("offline", function () { if (wantMic && engine() === "sm") smDrop(); });
 
   // 설치본에서는 start() 가 받아들여져도 아무 일도 일어나지 않는 일이 있다.
   // 조용히 안 되는 것이 제일 나쁘다 — 몇 초 기다려 보고 그렇다고 말해준다.
@@ -1467,33 +1418,19 @@
     clearTimeout(srWatch);
     srWatch = setTimeout(function () {
       if (!wantMic || srFired) return;
-      var box = document.getElementById("blocked");
-      var what = document.getElementById("blockedWhat");
-      var why = document.getElementById("blockedWhy");
-      var copy = document.getElementById("copyUrl");
-
-      if (engine() === "sm") {
-        // 화자 구분은 브라우저의 음성 인식을 쓰지 않는다. 애플이 막은 것과
-        // 무관하므로 설치본이라고 해서 안 될 이유가 없다 — 느린 건 연결이다.
-        what.textContent = "아직 연결되지 않았습니다";
-        why.textContent = "인터넷이 느리거나 끊겼을 수 있습니다. 잠시 기다렸다가 다시 눌러주세요.";
-        copy.hidden = true;
-      } else if (IS_IOS && standalone()) {
-        // 애플이 홈 화면에 추가한 웹앱에서 음성 인식을 막아두었다 (WebKit 225298)
-        what.textContent = "홈 화면 앱에서는 받아쓰기가 안 됩니다";
-        why.textContent = "아이폰은 설치한 웹앱에서 음성 인식을 막아두었습니다. 사파리로 열거나, 설정에서 화자 구분을 켜면 설치본에서도 됩니다.";
-        copy.hidden = false;
-      } else if (navigator.onLine === false) {
-        what.textContent = "인터넷이 없습니다";
-        why.textContent = "받아쓰기는 인터넷이 있어야 합니다.";
-        copy.hidden = true;
-      } else {
-        what.textContent = "받아쓰기가 시작되지 않습니다";
-        why.textContent = "설정 → 음성 인식 시험을 눌러 무엇이 막혔는지 확인해 주세요.";
-        copy.hidden = true;
-      }
-      box.hidden = false;
+      // 화자 구분은 브라우저의 음성 인식을 쓰지 않으니 설치본이어도 된다 — 느린 건 연결이다.
+      if (engine() === "sm") showBlocked("아직 연결되지 않았습니다", "인터넷이 느리거나 끊겼을 수 있습니다. 연결되면 저절로 시작합니다.");
+      // 애플이 홈 화면에 추가한 웹앱에서 음성 인식을 막아두었다 (WebKit 225298)
+      else if (IS_IOS && standalone()) showBlocked("홈 화면 앱에서는 받아쓰기가 안 됩니다", "아이폰은 설치한 웹앱에서 음성 인식을 막아두었습니다. 사파리로 열거나, 설정에서 화자 구분을 켜면 설치본에서도 됩니다.", true);
+      else showBlocked("받아쓰기가 시작되지 않습니다", "인터넷과 마이크 허용을 확인해 주세요.");
     }, 5000);
+  }
+  // 소리를 못 듣는 사람은 멈춘 것을 눈으로만 안다. 되살아날 때까지 지우지 않는다.
+  function showBlocked(what, why, copy) {
+    document.getElementById("blockedWhat").textContent = what;
+    document.getElementById("blockedWhy").textContent = why || "";
+    document.getElementById("copyUrl").hidden = !copy;
+    document.getElementById("blocked").hidden = false;
   }
 
   function keepAwake(on) {
@@ -1509,8 +1446,6 @@
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && wantMic) keepAwake(true);
   });
-
-  if (!SR) { micBtn.disabled = true; micBtn.classList.remove("primary"); micBtn.textContent = "이 브라우저는 받아쓰기가 안 됩니다"; }
 
   function startRec() {
     rec = new SR();
@@ -1534,11 +1469,11 @@
     };
 
     rec.onresult = function (ev) {
-      if (playing) return;          // 예시를 트는 중이면 마이크 결과는 버린다
       var now = Date.now();
       for (var i = ev.resultIndex; i < ev.results.length; i++) {
         var txt = ev.results[i][0].transcript.trim();
         if (!txt) continue;
+        heardAt = now;
         // 잠깐 쉬었다 이어 말한 것은 새 말풍선이 아니라 하던 말의 계속이다.
         // iOS 는 한 마디마다 세션이 끊겨서, 안 이으면 두세 글자씩 쪼개진다.
         // 쉬었거나, 한 덩어리가 너무 길어졌으면 새로 시작한다
@@ -1569,9 +1504,9 @@
     rec.onend = function () {
       // 한 번도 못 듣고 끝나기만 반복하면 끝없이 재시도하게 된다.
       // 네트워크가 끊겼거나 마이크를 다른 앱이 쓰는 중일 수 있다.
-      if (wantMic && !listening && ++failStreak >= 5) { micFail("받아쓰기가 안 됩니다 — 다시 누르기"); return; }
-      if (wantMic) { setTimeout(function () { if (wantMic) { try { startRec(); } catch (e) {} } }, IS_IOS ? 120 : 300); return; }
-      stopMic();
+      if (wantMic && !listening && ++failStreak >= 5) { micFail("받아쓰기가 안 됩니다"); return; }
+      if (wantMic) { setTimeout(function () { if (wantMic && engine() !== "sm") { try { startRec(); } catch (e) {} } }, IS_IOS ? 120 : 300); return; }
+      if (listening) stopMic();
     };
 
     try { rec.start(); } catch (e) { wantMic = false; }
@@ -1595,17 +1530,18 @@
     document.getElementById("micWhy").hidden = true;
     render();
   }
-  function micFail(msg) {
-    wantMic = false; listening = false;
-    micBtn.textContent = msg; micBtn.className = "btn";
-    document.getElementById("micWhy").hidden = true;
-    keepAwake(false);
-    setTimeout(function () { if (!listening) paintStart(); }, 3000);
+  var gaveUp = false;                // 우리가 못 버텨 멈췄다 (사람이 멈춘 것이 아니다)
+  function micFail(msg, why) {
+    stopMic();
+    gaveUp = true;
+    showBlocked(msg, why || "아래 단추를 눌러 다시 시작해 주세요.");
   }
   function stopMic() {
-    wantMic = false;
-    if (engine() === "sm") smStop(); else { try { rec.stop(); } catch (e) {} }
-    listening = false; micEntry = null;
+    wantMic = false; listening = false; gaveUp = false; micEntry = null;
+    clearTimeout(srWatch); clearTimeout(retryT);
+    document.getElementById("blocked").hidden = true;
+    smStop();
+    if (rec) { try { rec.stop(); } catch (e) {} }
     paintStart();
     keepAwake(false);
     entries.forEach(function (e) { e.live = false; });
@@ -1614,17 +1550,21 @@
   }
 
   function startMic() {
-    if (listening) return;
-    stopAll();
+    if (wantMic) return;              // 연결 중에 또 누르면 둘이 붙는다
+    if (enrolling) enrolling();
+    if (navigator.onLine === false) { micFail("인터넷이 없습니다", "연결되면 저절로 다시 시작합니다."); return; }
     // 잠깐 멈추는 것은 대화가 끝난 것이 아니다. 밥 먹다 쉬었다 이어 말한다.
     // 여기서 자막을 지우면 방금 한 말을 다시 볼 수 없다.
-    micStart = Date.now();
+    heardAt = Date.now(); gaveUp = false;
     micEntry = null; micFixed = ""; micTouch = 0; micOpen = 0;
     srFired = false; failStreak = 0; wantMic = true;
     keepAwake(true);
-    if (engine() === "sm") { micBtn.textContent = "연결 중…"; micBtn.className = "btn"; startSM(); }
-    else { if (!SR) { micFail("이 브라우저는 받아쓰기가 안 됩니다"); return; } startRec(); }
-    watchSilence();
+    if (engine() === "sm") {
+      primeCtx();                     // 손가락이 닿은 지금 열어 둔다
+      micBtn.textContent = "연결 중…"; micBtn.className = "btn"; startSM();
+    }
+    else { if (!SR) { micFail("이 브라우저는 받아쓰기가 안 됩니다", "크롬에서 열어주세요."); return; } startRec(); }
+    if (wantMic) watchSilence();
   }
 
   /* 앱을 열면 저절로 받아쓴다. 어르신이 쓰는 앱에서 "시작"을 한 번 더
@@ -1634,7 +1574,7 @@
   function canAutoStart() {
     var ok = false;
     try { ok = localStorage.getItem("setupDone") === "1"; } catch (e) {}
-    if (listening || !ok) return false;
+    if (wantMic || enrolling || !ok) return false;
     if (navigator.onLine === false) return false;
     if (engine() !== "sm" && !SR) return false;
     if (!document.getElementById("setup").hidden) return false;
@@ -1652,16 +1592,7 @@
   }
 
   micBtn.addEventListener("click", function () {
-    if (listening) { stopMic(); return; }
-    if (engine() !== "sm" && !SR) return;
-    primeCtx();                       // 손가락이 닿은 지금 열어 둔다
-    if (navigator.onLine === false) {
-      micBtn.textContent = "인터넷이 없어 받아쓰기가 안 됩니다";
-      micBtn.className = "btn";
-      document.getElementById("micWhy").hidden = true;
-      setTimeout(function () { if (!listening) paintStart(); }, 2600);
-      return;
-    }
+    if (wantMic) { stopMic(); return; }
     startMic();
   });
 
@@ -1702,7 +1633,7 @@
     autoGainControl: true
   };
 
-  /* 소리를 16kHz 로 받는다.
+  /* 소리를 16kHz 로 받는다(newCtx).
      전에는 48kHz 로 받아 우리가 직접 추려 냈다. 그런데 그냥 추리기만 하면
      8kHz 위의 소리가 말소리 자리로 접혀 들어온다(에일리어싱). 지하철처럼
      높은 소리가 넓게 깔린 데서는 말소리 위에 지지직을 덧씌우는 꼴이다.
@@ -1733,9 +1664,8 @@
     return primed;
   }
   function takeCtx() {
-    var c = primed; primed = null;
-    if (c && c.state !== "closed") return c;
-    return newCtx();
+    var c = primeCtx(); primed = null;
+    return c || newCtx();
   }
 
   function newCtx() {
@@ -1750,46 +1680,38 @@
 
   var SM_WS = "wss://global.rt.speechmatics.com/v2";
   var smWS = null, smCtx = null, smNode = null, smSrc = null, smStream = null;
-  var smMap = {}, smStarted = false, smSeq = 0;
+  var smMap = {}, smStarted = false, smSeq = 0, smSent = 0, smRun = 0, smLearn = null, smPrev = null;
 
   function smErr(e) {
-    var m = e && e.message;
+    var m = e && e.message, n = e && e.name;
     if (m === "bad-code") return "암호가 다릅니다";
-    if (m === "no-key") return "설정에서 암호를 넣어주세요";
-    if (m && m.indexOf("srv-") === 0) return "토큰 서버가 응답하지 않습니다 (" + m.slice(4) + ")";
+    if (m && m.indexOf("srv-") === 0) return "서버가 응답하지 않습니다 (" + m.slice(4) + ")";
+    if (n === "NotAllowedError") return "마이크가 막혀 있습니다";
+    if (n === "TypeError") return "인터넷 연결을 확인해 주세요";
     return "마이크를 열 수 없습니다";
   }
-  function smKey() { try { return localStorage.getItem("smKey") || ""; } catch (e) { return ""; } }
+  // 서버가 영어로 하는 말을 할 일이 보이는 말로 바꾼다
+  function smReason(m) {
+    return m.type === "timelimit_exceeded" ? "이번 달 사용량을 다 썼습니다" :
+           m.type === "quota_exceeded" ? "다른 기기에서 쓰는 중입니다" :
+           m.reason || m.type || "오류";
+  }
   function engine() { try { return localStorage.getItem("engine") || "web"; } catch (e) { return "web"; } }
 
-  /* 발급소가 앱과 같은 도메인에 있으면 주소를 물을 필요가 없다.
-     가족 기기에는 암호만 들어가면 된다. */
-  var SAME_ORIGIN_TOKEN = "/api/token";
-  function smUrl() {
-    var v = "";
-    try { v = localStorage.getItem("smUrl") || ""; } catch (e) {}
-    return v || SAME_ORIGIN_TOKEN;
-  }
   function smCode() { try { return localStorage.getItem("smCode") || ""; } catch (e) { return ""; } }
-  function smAuth() { try { return localStorage.getItem("smAuth") || "srv"; } catch (e) { return "srv"; } }
-  function smReady() { return smAuth() === "srv" ? !!smCode() : !!smKey(); }
+  function smReady() { return !!smCode(); }
 
-  /* 긴 키는 서버에만 둔다. 기기는 몇 분짜리 임시키만 받아 쓴다.
+  /* 긴 키는 서버에만 둔다. 기기는 한 시간짜리 임시키만 받아 쓴다.
      키를 바꿔야 하면 관리자가 서버 한 곳만 고치면 된다. */
   function smToken() {
-    if (smAuth() !== "srv") return Promise.resolve(smKey());
-    var ep = smUrl();
-    if (!ep) return Promise.reject(new Error("no-key"));
-    return fetch(ep, {
+    return fetch("/api/token", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ code: smCode() })
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) throw new Error(j.error === "bad-code" ? "bad-code" : "srv-" + r.status);
-        var k = j.key_value || j.jwt || j.token || "";
-        if (!k) throw new Error("no-key");
-        return k;
+        if (!r.ok || !j.key_value) throw new Error(j.error === "bad-code" ? "bad-code" : "srv-" + r.status);
+        return j.key_value;
       });
     });
   }
@@ -1805,30 +1727,23 @@
     };
     var list = [], n = 0;
     people.forEach(function (p) {
-      if (!hasVoice(p) || !p.inRoom) return;
+      if (!hasVoice(p) || !p.inRoom || /^S\d+$/.test(p.name)) return;   // S1 같은 이름은 서버가 거절한다
       var ids = p.spk.slice(0, Math.max(0, Math.min(3, 50 - n)));
       if (!ids.length) return;
       n += ids.length;
       list.push({ label: p.name, speaker_identifiers: ids });
+      smMap[p.name] = p.id;          // 도중에 이름을 바꿔도 이 연결에서는 옛 이름표로 온다
     });
     if (list.length) cfg.speakers = list;
     return cfg;
   }
 
-  // 이미 자리를 받은 라벨이거나, 등록해 둔 사람의 이름이면 아는 목소리다.
-  function smKnown(label) {
-    if (smMap[label] && person(smMap[label])) return true;
-    for (var i = 0; i < people.length; i++) if (people[i].name === label) return true;
-    return false;
-  }
+  function smKnown(label) { return !!(smMap[label] && person(smMap[label])); }
 
   var SPARE_NAME = "다른 목소리";
   // 이름으로 보낸 라벨이 그대로 돌아오면 그 사람이다. 모르는 목소리는 S1, S2 로 온다.
   function smPerson(label) {
-    if (smMap[label] && person(smMap[label])) return smMap[label];
-    for (var k = 0; k < people.length; k++) {
-      if (people[k].name === label) { smMap[label] = people[k].id; return people[k].id; }
-    }
+    if (smKnown(label)) return smMap[label];
     var used = {};
     Object.keys(smMap).forEach(function (k) { used[smMap[k]] = true; });
     var room = inRoom();
@@ -1861,7 +1776,8 @@
        길고 미더워야 한다. 이미 있는 사람의 말은 그냥 적는다. */
     if (!smKnown(label)) {
       var c = typeof conf === "number" ? conf : 1;
-      if (normKo(text).length < 4 || c < 0.6) return;
+      // 확정 전 조각은 화자가 곧잘 뒤집힌다. 그걸로 사람을 만들지 않는다.
+      if (!final || normKo(text).length < 4 || c < 0.6) return;
     }
     var pid = smPerson(label), now = Date.now();
     var e = smLast[pid];
@@ -1876,39 +1792,71 @@
     e.entry.live = !final;
     e.touch = now;
     if (final) e.fixed = e.entry.text;
-    render();
+  }
+  /* 조각은 다음 소식이 오면 통째로 새로 온다. 그때 화자가 바뀌어 오기도
+     해서, 앞 조각을 걷지 않으면 같은 말이 두 사람 밑에 남는다. */
+  function smRollback() {
+    Object.keys(smLast).forEach(function (pid) {
+      var e = smLast[pid]; e.entry.text = e.fixed; e.entry.live = false;
+    });
+  }
+  /* 처음 온 사람에게 대화 중에 이름을 지어주면 그 목소리도 기억한다.
+     그래야 다음에 왔을 때 같은 이름으로 나온다. */
+  function learnVoice(p) {
+    if (!smStarted || hasVoice(p) || !Object.keys(smMap).some(function (l) { return smMap[l] === p.id; })) return;
+    smLearn = p.id;
+    try { smWS.send(JSON.stringify({ message: "GetSpeakers" })); } catch (e) {}
+  }
+  function learned(list) {
+    var p = person(smLearn); smLearn = null;
+    (list || []).forEach(function (sp) {
+      if (!p || hasVoice(p) || smMap[sp.label] !== p.id || !(sp.speaker_identifiers || []).length) return;
+      p.spk = sp.speaker_identifiers.slice(0, 3); p.voiceAt = Date.now();
+      save(); drawRoster();
+    });
   }
 
-  var smClosing = false;
   function smStop() {
-    // onclose 가 다시 stopMic 을 부르고 그게 또 smStop 을 부른다. 한 번만 돈다.
-    if (smClosing) return;
-    smClosing = true;
     var ws = smWS, node = smNode, src = smSrc, ctx = smCtx, st = smStream;
+    smRun++;                          // 아직 오는 중인 허락·임시키는 버린다
     smWS = smNode = smSrc = smCtx = smStream = null;
-    smStarted = false; smMap = {}; smLast = {};
-    if (node) node.onaudioprocess = null;
+    smStarted = false; smMap = {}; smLast = {}; smLearn = smPrev = null;
+    if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) {} }
+    if (src) { try { src.disconnect(); } catch (e) {} }
     if (ws) {
       ws.onmessage = ws.onerror = ws.onclose = ws.onopen = null;
-      try { if (ws.readyState === 1) ws.send(JSON.stringify({ message: "EndOfStream", last_seq_no: 0 })); } catch (e) {}
+      try { if (ws.readyState === 1) ws.send(JSON.stringify({ message: "EndOfStream", last_seq_no: smSent })); } catch (e) {}
       try { ws.close(); } catch (e) {}
     }
-    try { if (node) node.disconnect(); } catch (e) {}
-    try { if (src) src.disconnect(); } catch (e) {}
     if (ctx && ctx.state !== "closed") { try { var pr = ctx.close(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
-    /* 아이폰 설치본은 앱을 열 때마다 마이크를 다시 묻는다(애플 제약).
-       놓아 버리면 잠깐 멈췄다 다시 켤 때도 또 묻는다. 끄는 동안에는
-       소리를 안 받게 꺼 두고, 쥐고 있다가 다시 쓴다. */
-    if (st && IS_IOS && standalone()) {
-      st.getTracks().forEach(function (t) { try { t.enabled = false; } catch (e) {} });
-      kept = st;
-    } else if (st) {
-      st.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
-    }
-    smClosing = false;
+    releaseMic(st);
+  }
+
+  /* 연결은 언젠가 끊긴다 — 와이파이가 바뀌거나, 전화가 오거나. 소리를 못
+     듣는 사람은 자막이 멈춘 것과 조용한 것을 구별하지 못하니, 끊겼다고
+     보여주고 스스로 다시 붙는다. 말이 들어오면 센 것을 지운다. */
+  function smDrop(msg, wait) {
+    smStop();
+    if (!wantMic) return;
+    listening = false;
+    clearTimeout(srWatch); clearTimeout(retryT);
+    if (++failStreak > 6) { micFail(msg || "연결이 끊겼습니다"); return; }
+    micBtn.textContent = "다시 연결 중…"; micBtn.className = "btn";
+    entries.forEach(function (e) { e.live = false; });
+    render();
+    showBlocked(msg || "연결이 끊겼습니다", "다시 연결하고 있습니다. 지금 하는 말은 적히지 않습니다.");
+    retryT = setTimeout(startSM, wait || Math.min(10000, 500 * Math.pow(2, failStreak)));
   }
 
   var kept = null;                   // 쥐고 있는 마이크 (아이폰 설치본)
+  /* 아이폰 설치본은 앱을 열 때마다 마이크를 다시 묻는다(애플 제약).
+     놓아 버리면 잠깐 멈췄다 켤 때도 또 묻는다. 꺼 두고 쥐고 있다가 쓴다. */
+  function releaseMic(st) {
+    if (!st) return;
+    var hold = IS_IOS && standalone();
+    st.getTracks().forEach(function (t) { t.onended = null; if (hold) t.enabled = false; else t.stop(); });
+    if (hold) kept = st;
+  }
   function askMic() {
     if (kept && kept.getTracks().some(function (t) { return t.readyState === "live"; })) {
       kept.getTracks().forEach(function (t) { try { t.enabled = true; } catch (e) {} });
@@ -1920,15 +1868,16 @@
   }
 
   function startSM() {
-    if (!smReady()) { micFail("설정에서 연결을 먼저 맞춰주세요"); return; }
+    if (!smReady()) { micFail("아직 연결되지 않았습니다", "받은 설정 링크를 열어주세요."); return; }
+    var run = ++smRun;
     askMic().then(function (st) {
+      if (run !== smRun) { releaseMic(st); return; }
       smStream = st;
+      st.getTracks()[0].onended = function () { smDrop("마이크가 끊겼습니다"); };
       smCtx = takeCtx();
-      var rate = smCtx.sampleRate;
       return smToken().then(function (tok) {
-        if (!tok) throw new Error("no-key");
+        if (run !== smRun) return;
         smWS = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(tok));
-        smWS.binaryType = "arraybuffer";
 
         smWS.onopen = function () {
           smWS.send(JSON.stringify({
@@ -1954,11 +1903,31 @@
           if (m.message === "RecognitionStarted") {
             smStarted = true; srFired = true; clearTimeout(srWatch);
             document.getElementById("blocked").hidden = true;
-            micOn("받아쓰기 정지");
-            pump(rate);
+            micOn();
+            smSent = 0;
+            smSrc = smCtx.createMediaStreamSource(smStream);
+            smNode = pump(smCtx, smSrc, function (buf) {
+              if (!smWS || smWS.readyState !== 1) return;
+              // 끊긴 줄 모르고 쌓이기만 한다 (와이파이가 말없이 바뀔 때). 10초치면 다시 붙는다.
+              if (smWS.bufferedAmount > 320000) { smDrop(); return; }
+              smWS.send(buf); smSent++;
+            });
+            // 소리 길이 잠들어 있으면 "듣고 있어요" 라면서 아무것도 못 듣는다.
+            // 전화가 와서 도중에 잠들기도 한다.
+            var last = 0, beat = setInterval(function () {
+              if (run !== smRun) { clearInterval(beat); return; }
+              if (smSent === last) { if (last) smDrop("소리가 끊겼습니다"); else micFail("소리가 들어오지 않습니다"); }
+              last = smSent;
+            }, 5000);
             return;
           }
-          if (m.message === "Error") { micFail(m.reason || m.type || "오류"); smStop(); return; }
+          if (m.message === "Error") {
+            // 다른 기기가 방금 끊었을 수 있다. 문서대로 5초 넘게 쉬고 다시 붙는다.
+            if (m.type === "quota_exceeded" || m.type === "internal_error" || m.type === "job_error") smDrop(smReason(m), 7000);
+            else micFail(smReason(m));
+            return;
+          }
+          if (m.message === "SpeakersResult") { learned(m.speakers); return; }
           if (m.message !== "AddTranscript" && m.message !== "AddPartialTranscript") return;
 
           /* 낱말마다 화자가 붙는다. 같은 화자끼리 이어 붙여 한 번에 넣는다.
@@ -1966,9 +1935,12 @@
              둔다 — 모르는 목소리를 새로 만들지 말지 가리는 데 쓴다. */
           var rs = m.results || [], cur = null, buf = "", cs = 0, cn = 0;
           var fin = m.message === "AddTranscript";
+          if (rs.length) { heardAt = Date.now(); failStreak = 0; }
+          smRollback();
           for (var i = 0; i < rs.length; i++) {
             var alt = (rs[i].alternatives || [])[0]; if (!alt) continue;
-            var sp = alt.speaker || "S1";
+            // UU 는 누군지 못 가렸다는 표시다. 하던 사람의 말로 둔다.
+            var sp = alt.speaker && alt.speaker !== "UU" ? alt.speaker : (cur || smPrev || "S1");
             if (cur === null) cur = sp;
             if (sp !== cur) {
               smAdd(cur, buf.trim(), fin, cn ? cs / cn : 1);
@@ -1979,51 +1951,36 @@
             }
             buf += (rs[i].type === "punctuation" ? "" : " ") + alt.content;
           }
-          if (cur !== null) smAdd(cur, buf.trim(), fin, cn ? cs / cn : 1);
+          if (cur !== null) { smAdd(cur, buf.trim(), fin, cn ? cs / cn : 1); smPrev = cur; }
+          entries = entries.filter(function (e) { return e.text; });
+          render();
         };
 
-        smWS.onerror = function () { micFail("연결하지 못했습니다"); };
-        smWS.onclose = function () { if (listening && !smClosing) stopMic(); };
+        smWS.onclose = function () { smDrop(); };
       });
     }).catch(function (e) {
-      micFail(smErr(e));
-      smStop();
+      if (run !== smRun) return;
+      // 막힌 마이크와 틀린 암호는 다시 해도 같다. 나머지는 인터넷 탓이니 다시 해 본다.
+      if ((e && e.message === "bad-code") || (e && e.name && e.name !== "TypeError" && e.name !== "Error")) micFail(smErr(e));
+      else smDrop(smErr(e));
     });
   }
 
-  // 마이크 소리를 16kHz 16비트로 바꿔 흘려보낸다
-  function pump(rate) {
-    smSrc = smCtx.createMediaStreamSource(smStream);
-    var SZ = 4096;
-    smNode = smCtx.createScriptProcessor ? smCtx.createScriptProcessor(SZ, 1, 1) : null;
-    if (!smNode) return;
-    var ratio = rate / 16000, carry = 0;
-    smNode.onaudioprocess = function (e) {
-      if (!smWS || smWS.readyState !== 1 || !smStarted) return;
-      var inp = e.inputBuffer.getChannelData(0), out, i;
-      if (ratio === 1) {
-        // 이미 16kHz 다. 손대지 않는 것이 가장 깨끗하다.
-        out = new Int16Array(inp.length);
-        for (i = 0; i < inp.length; i++) {
-          out[i] = Math.max(-32768, Math.min(32767, Math.round(inp[i] * 32767)));
-        }
-      } else {
-        var n = Math.floor((inp.length - carry) / ratio);
-        if (n <= 0) return;
-        out = new Int16Array(n);
-        var pos = carry;
-        for (i = 0; i < n; i++) {
-          var idx = Math.floor(pos), frac = pos - idx;
-          var a = inp[idx] || 0, b = inp[idx + 1] !== undefined ? inp[idx + 1] : a;
-          out[i] = Math.max(-32768, Math.min(32767, Math.round((a + (b - a) * frac) * 32767)));
-          pos += ratio;
-        }
-        carry = Math.max(0, pos - inp.length);
+  // 마이크 소리를 16kHz 16비트로 바꿔 흘려보낸다. 받아쓰기와 등록이 같이 쓴다.
+  function pump(ctx, src, send) {
+    var node = ctx.createScriptProcessor(4096, 1, 1), ratio = ctx.sampleRate / 16000, pos = 0;
+    node.onaudioprocess = function (e) {
+      var inp = e.inputBuffer.getChannelData(0), out = [];
+      for (; pos < inp.length; pos += ratio) {
+        var i = Math.floor(pos), a = inp[i], b = i + 1 < inp.length ? inp[i + 1] : a;
+        out.push(Math.max(-32768, Math.min(32767, Math.round((a + (b - a) * (pos - i)) * 32767))));
       }
-      try { smWS.send(out.buffer); } catch (err) {}
+      pos -= inp.length;
+      send(new Int16Array(out).buffer);
     };
-    cutHighs(smCtx, smSrc).connect(smNode);
-    smNode.connect(smCtx.destination);
+    cutHighs(ctx, src).connect(node);
+    node.connect(ctx.destination);
+    return node;
   }
 
   /* ── 설정 ────────────────────────────────────────────────────────── */
@@ -2157,31 +2114,13 @@
   function applyLink(text) {
     text = (text || "").trim();
     if (!text) return false;
-    var m = /[#&?]s=([^&\s]+)/.exec(text), old = /[#&?]k=([^&\s]+)/.exec(text);
+    var m = /[#&?]s=([^&\s]+)/.exec(text), code = "";
     try {
-      if (m) {
-        var cfg = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
-        if (cfg.a === "srv") {
-          localStorage.setItem("smAuth", "srv");
-          if (cfg.u) localStorage.setItem("smUrl", cfg.u);
-          localStorage.setItem("smCode", cfg.c || "");
-        } else if (cfg.k) {
-          localStorage.setItem("smAuth", "key");
-          localStorage.setItem("smKey", cfg.k);
-        } else return false;
-        localStorage.setItem("engine", "sm");
-        return true;
-      }
-      if (old && old[1]) {                         // 옛 링크
-        localStorage.setItem("smAuth", "key");
-        localStorage.setItem("smKey", decodeURIComponent(old[1]));
-        localStorage.setItem("engine", "sm");
-        return true;
-      }
-      // 링크가 아니라 암호만 받은 경우. 주소는 같은 곳이니 암호만 있으면 된다.
-      if (!/[\s\/]/.test(text) && text.length >= 6 && text.length <= 64) {
-        localStorage.setItem("smAuth", "srv");
-        localStorage.setItem("smCode", text);
+      if (m) code = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))).c || "";
+      // 링크가 아니라 암호만 받은 경우
+      else if (/^[^\s\/#]{6,64}$/.test(text)) code = text;
+      if (code) {
+        localStorage.setItem("smCode", code);
         localStorage.setItem("engine", "sm");
         return true;
       }
@@ -2214,7 +2153,7 @@
       ["마이크", micChecked, micChecked === null ? "확인 전" : (micChecked ? "" : (inFrame ? "다른 화면 안이라 막힘" : "권한 거부됨"))],
       ["실시간 표시", !IS_IOS, IS_IOS ? "아이폰은 한 마디씩" : ""],
       ["화면 꺼짐 방지", "wakeLock" in navigator, ""],
-      ["화자 구분", false, "서버 연결 전까지"],
+      ["화자 구분", smReady(), smReady() ? "암호 있음" : "설정 링크 필요"],
       // 사파리 탭의 저장소는 7일 안 쓰면 지워진다. 홈 화면 앱은 따로 보관된다.
       ["등록 보관", standalone(),
         standalone() ? "앱으로 설치됨 — 유지됨"
@@ -2290,49 +2229,23 @@
     document.getElementById("engCue").textContent = e === "sm"
       ? "누가 말했는지 나눠줍니다. 인터넷이 필요합니다."
       : "기본은 공짜지만 누가 말했는지 못 나눕니다.";
-    if (e === "sm") paintAuth();
+    document.getElementById("smCode").value = smCode();
   }
   Array.prototype.forEach.call(document.querySelectorAll("[data-eng]"), function (b) {
     b.addEventListener("click", function () {
-      if (listening) stopMic();
+      if (wantMic) stopMic();
       try { localStorage.setItem("engine", b.getAttribute("data-eng")); } catch (e) {}
       paintEngine();
     });
   });
-  function paintAuth() {
-    var a = smAuth();
-    Array.prototype.forEach.call(document.querySelectorAll("[data-auth]"), function (b) {
-      b.setAttribute("aria-pressed", String(b.getAttribute("data-auth") === a));
-    });
-    document.getElementById("srvBox").hidden = a !== "srv";
-    document.getElementById("smKey").hidden = a === "srv";
-    document.getElementById("smJwt").hidden = a === "srv";
-    var cur = "";
-    try { cur = localStorage.getItem("smUrl") || ""; } catch (e) {}
-    document.getElementById("smUrl").value = cur;
-    document.getElementById("smCode").value = smCode();
-    document.getElementById("smKey").value = smKey();
-  }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-auth]"), function (b) {
-    b.addEventListener("click", function () {
-      if (listening) stopMic();
-      try { localStorage.setItem("smAuth", b.getAttribute("data-auth")); } catch (e) {}
-      paintEngine(); paintAuth();
-    });
-  });
   function saveAuth() {
-    try {
-      localStorage.setItem("smUrl", document.getElementById("smUrl").value.trim());
-      localStorage.setItem("smCode", document.getElementById("smCode").value.trim());
-      localStorage.setItem("smKey", document.getElementById("smKey").value.trim());
-    } catch (e) {}
+    try { localStorage.setItem("smCode", document.getElementById("smCode").value.trim()); } catch (e) {}
   }
   document.getElementById("smSave").addEventListener("click", function () {
     // 암호 칸에 설정 링크를 통째로 붙여넣는 쪽이 자연스럽다. 그것도 받는다.
     var box = document.getElementById("smCode");
-    if (/[#&?][sk]=/.test(box.value) && applyLink(box.value)) {
-      box.value = "";
-      paintEngine(); paintAuth();
+    if (/[#&?]s=/.test(box.value) && applyLink(box.value)) {
+      paintEngine();
       document.getElementById("smCue").textContent = "링크를 읽어 연결했습니다.";
       return;
     }
@@ -2345,15 +2258,7 @@
     var b = this, cue = document.getElementById("smCue");
     saveAuth();
     if (!smReady()) { cue.textContent = "암호를 넣어주세요."; return; }
-    var cfg;
-    if (smAuth() === "srv") {
-      cfg = { a: "srv", c: smCode() };
-      var u = "";
-      try { u = localStorage.getItem("smUrl") || ""; } catch (e) {}
-      if (u) cfg.u = u;        // 다른 데 두었을 때만 싣는다
-    } else {
-      cfg = { a: "key", k: smKey() };
-    }
+    var cfg = { a: "srv", c: smCode() };
     var url = location.origin + location.pathname + "#s=" +
       encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(cfg)))));
     var ok = function () { b.textContent = "복사했습니다 — 가족에게 보내세요"; setTimeout(function () { b.textContent = "다른 기기에 보낼 링크 만들기"; }, 3000); };
@@ -2362,41 +2267,11 @@
     cue.textContent = url;
   });
 
-  /* 계정이 임시키를 내줄 수 있는지 앱에서 바로 가린다.
-     터미널로 확인하려 했으나 원격 환경이라 클립보드가 안 맞았다.
-     키는 이미 이 기기에 있으니 여기서 물어보는 편이 빠르다. */
-  document.getElementById("smJwt").addEventListener("click", function () {
-    var cue = document.getElementById("smCue");
-    saveAuth();
-    var k = smKey();
-    if (!k) { cue.textContent = "키를 먼저 넣어주세요."; return; }
-    cue.textContent = "물어보는 중…";
-    fetch("https://mp.speechmatics.com/v1/jwts?type=rt", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: "Bearer " + k },
-      body: JSON.stringify({ ttl: 300 })
-    }).then(function (r) {
-      return r.text().then(function (t) {
-        var j = {}; try { j = JSON.parse(t); } catch (e) {}
-        if (r.ok && j.key_value) {
-          cue.textContent = "임시키가 나옵니다 (" + j.key_value.length + "자). 토큰 서버로 가면 됩니다.";
-        } else if (r.status === 401 || r.status === 403) {
-          cue.textContent = "이 계정은 임시키를 못 받습니다 (" + r.status + "). 다른 업체로 가야 합니다.";
-        } else {
-          cue.textContent = "응답 " + r.status + ": " + t.slice(0, 120);
-        }
-      });
-    }).catch(function () {
-      // 브라우저에서 막히는 것(CORS)과 계정 문제는 다르다
-      cue.textContent = "브라우저에서 물어볼 수 없습니다. 이 확인은 서버에서 해야 합니다.";
-    });
-  });
-
   document.getElementById("smTest").addEventListener("click", function () {
     var cue = document.getElementById("smCue");
     saveAuth();
     if (!smReady()) { cue.textContent = "암호를 넣어주세요."; return; }
-    cue.textContent = smAuth() === "srv" ? "토큰을 받아오는 중…" : "연결해 보는 중…";
+    cue.textContent = "연결해 보는 중…";
     smToken().then(function (tok) { probe(tok, cue); })
              .catch(function (e) { cue.textContent = smErr(e); });
   });
@@ -2499,14 +2374,13 @@
   meRec.addEventListener("click", function () {
     var m = me() || addPerson("나", { isMe: true });
     meRec.disabled = true;
-    var mh = endBtnHooks("meEnd");
     recordVoice(m, {
       // 단계를 떠나면 그만둔다. 안 그러면 뒤로 갔다 와도 계속 듣고 있다.
       cancelled: function () { return curStep !== 3; },
-      early: mh.early, onEnd: mh.onEnd,
+      early: meHooks.early, onEnd: meHooks.onEnd,
       meter: function (pct) { document.getElementById("meMeter").style.width = pct + "%"; },
       cue: function (t) { document.getElementById("meCue").textContent = t; },
-      phase: function (n, words, read, free) { paintScript("meScript", "meHeard", n, words, read, free); },
+      phase: function (words, read) { paintScript("meScript", words, read); },
       done: function (ok) { meRec.disabled = false; meRec.textContent = ok ? "다시 기억시키기" : "내 목소리 기억시키기"; }
     });
   });
@@ -2535,18 +2409,7 @@
       rb.disabled = !canEnroll && !has;
       if (has) { rb.style.borderColor = "var(--live)"; rb.style.color = "var(--live)"; }
 
-      var cue = document.createElement("div");
-      cue.style.cssText = "font-size:13px;color:var(--ink-3);line-height:1.5;margin:-4px 0 4px";
-
-      rb.addEventListener("click", function () {
-        rb.disabled = true;
-        recordVoice(p, {
-          meter: function () {},
-          phase: function () {},
-          cue: function (t) { cue.textContent = t; },
-          done: function (ok) { rb.disabled = false; drawSetupPeople(); }
-        });
-      });
+      rb.addEventListener("click", function () { openPerson(p); });
 
       var x = document.createElement("button");
       x.className = "x"; x.textContent = "✕";
@@ -2559,7 +2422,6 @@
       wrap.appendChild(rb); wrap.appendChild(x);
       row.appendChild(nm); row.appendChild(wrap);
       setupPeople.appendChild(row);
-      setupPeople.appendChild(cue);   // 줄 아래 한 줄로. 버튼 옆에 끼우면 안 보인다.
     });
   }
 
@@ -2586,7 +2448,7 @@
 
   document.getElementById("redoSetup").addEventListener("click", function () {
     try { localStorage.removeItem("setupDone"); } catch (e) {}
-    if (listening) stopMic();
+    if (wantMic) stopMic();
     clearTalk();                      // 처음부터 다시라면 지난 자막도 끝난 것이다
     szIndex = 1; paintSize(); drawSetupPeople(); nav = []; showStep(1);
     panel.hidden = true;
@@ -2596,7 +2458,9 @@
 
   /* ── 시작 ────────────────────────────────────────────────────────── */
 
-  // #k=... 로 들어왔으면 키를 받아 넣고 주소에서 지운다 (기록에 남기지 않는다)
+  // 예전에 기기에 직접 넣었던 긴 키를 지운다. 이제 서버에만 둔다.
+  try { ["smKey", "smAuth", "smUrl"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+
   /* 옛 주소(GitHub Pages)에는 /api/token 이 없다. 거기서 열면 화자 구분이
      깨지니 홈 화면에 남은 옛 아이콘도 새 주소로 보낸다. */
   (function () {
@@ -2607,7 +2471,7 @@
 
   (function () {
     var h = location.hash || "";
-    if (applyLink(h)) {
+    if (/[#&]s=/.test(h) && applyLink(h)) {   // 링크로 들어왔으면 심고 주소에서 지운다
       try { history.replaceState(null, "", location.pathname); } catch (e) { location.hash = ""; }
     }
   })();
@@ -2638,7 +2502,7 @@
     if (document.visibilityState === "hidden") {
       saveTalk(true);
       clearTimeout(awayT);
-      awayT = setTimeout(function () { if (listening) stopMic(); }, 60000);
+      awayT = setTimeout(function () { if (wantMic) stopMic(); }, 60000);
     } else {
       clearTimeout(awayT); awayT = null;
       autoStart();
@@ -2687,14 +2551,10 @@
       if (hits >= 5) {
         hits = 0;
         box.hidden = false;
-        paintEngine(); paintAuth();
+        paintEngine();
         drawChecks();
         box.scrollIntoView({ behavior: "smooth", block: "start" });
       }
-    });
-    // 닫으면 다시 숨는다. 켜 둔 채로 건네면 숨긴 의미가 없다.
-    document.getElementById("closePanel").addEventListener("click", function () {
-      box.hidden = true;
     });
   })();
 
@@ -2708,9 +2568,15 @@
   }
   document.getElementById("newver").addEventListener("click", applyUpdate);
 
+  /* 화면은 늘 새 판을 먼저 받아 온다. 뒤늦게 따라온 일꾼의 판이 지금 화면과
+     같으면 바꿀 것이 없다 — 괜히 단추를 띄우거나 새로고침하지 않는다. */
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (ev) {
+    if (ev.data && ev.data.type === "VERSION" && ev.data.version !== APP_VERSION) newVersionReady();
+  });
+
   function newVersionReady() {
     // 대화 중에 화면이 갑자기 바뀌면 곤란하다. 듣는 중이면 알리고 기다린다.
-    if (listening || playing) { document.getElementById("newver").hidden = false; verCue("새 버전 대기 중"); return; }
+    if (wantMic || enrolling || !document.getElementById("setup").hidden) { document.getElementById("newver").hidden = false; verCue("새 버전 대기 중"); return; }
     applyUpdate();
   }
 
@@ -2731,35 +2597,18 @@
       navigator.serviceWorker.register("sw.js").then(function (reg) {
         swReg = reg;
         verCue(navigator.serviceWorker.controller ? "설치됨" : "처음 설치");
-        if (reg.waiting && navigator.serviceWorker.controller) newVersionReady();
+        if (reg.waiting) reg.waiting.postMessage({ type: "VERSION" });
         reg.addEventListener("updatefound", function () {
           var w = reg.installing;
           if (!w) return;
           w.addEventListener("statechange", function () {
-            if (w.state === "installed" && navigator.serviceWorker.controller) newVersionReady();
+            if (w.state === "installed") w.postMessage({ type: "VERSION" });
           });
         });
         checkUpdate(false);
         setInterval(function () { checkUpdate(false); }, 30 * 60 * 1000);
       }).catch(function () { verCue("설치되지 않음"); });
 
-      /* 처음 설치될 때도 controllerchange 가 온다. 그걸 업데이트로 보고
-         새로고침하면, 첫 설정을 하던 사람이 1단계로 튕겨 나간다.
-         원래 일꾼이 있던 자리에서 바뀐 것만 업데이트다. */
-      var hadWorker = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener("controllerchange", function () {
-        if (!hadWorker) { hadWorker = true; return; }
-        if (reloading) return;
-        // 듣는 중이거나 목소리를 기억시키는 중에 새로고침하면 그 일이 날아간다.
-        // 첫 설정 중에도 마찬가지다. 그럴 때는 단추로 알리고 기다린다.
-        if (listening || enrolling || !document.getElementById("setup").hidden) {
-          var nv = document.getElementById("newver");
-          if (nv) nv.hidden = false;
-          return;
-        }
-        reloading = true;
-        location.reload();
-      });
     });
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "visible") checkUpdate(false);
@@ -2777,13 +2626,15 @@
   document.getElementById("wipeNo").addEventListener("click", wipeReset);
   document.getElementById("wipeYes").addEventListener("click", function () {
     document.getElementById("wipeCue").textContent = "지우는 중…";
+    if (wantMic) stopMic();
+    clearTimeout(talkTimer); entries = [];   // 화면이 닫힐 때 옛 자막을 도로 담지 않게
     var jobs = [];
     /* 연결 설정은 남긴다. 이걸 같이 지우면 설치본에서는 주소창이 없어
        설정 링크를 열 길이 없고, 암호를 다시 붙여넣어야 한다. 지우려던 것은
        사람과 대화지 관리자가 맞춰 둔 연결이 아니다. */
     var keep = {};
     try {
-      ["engine", "smAuth", "smCode", "smUrl", "smKey", "theme"].forEach(function (k) {
+      ["engine", "smCode", "theme"].forEach(function (k) {
         var v = localStorage.getItem(k); if (v !== null) keep[k] = v;
       });
       localStorage.clear();
