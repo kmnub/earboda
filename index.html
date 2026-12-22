@@ -300,6 +300,9 @@
   .empty { margin: auto; text-align: center; color: var(--ink-3); font-size: 16px; line-height: 1.7; }
 
   .dock { flex: 0 0 auto; border-top: 1px solid var(--rule); background: var(--paper-2); padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+  /* 아이폰 설치본은 열 때마다 한 번은 눌러야 한다. 그 한 번을 크고 쉽게. */
+  .dock .btn.big { min-height: 76px; font-size: 22px; }
+  .dock .why { margin: 8px 2px 0; font-size: 13px; line-height: 1.5; color: var(--ink-3); text-align: center; }
 
   /* ── 시트 ──────────────────────────────────────────────────────────── */
   .veil { position: fixed; inset: 0; z-index: 60; background: var(--veil); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -486,7 +489,10 @@
     <button class="btn small" id="copyUrl" hidden>주소 복사</button>
   </div>
   <main class="feed" id="feed" aria-live="polite"></main>
-  <div class="dock"><button class="btn primary" id="micBtn">받아쓰기 시작</button></div>
+  <div class="dock">
+    <button class="btn primary" id="micBtn">받아쓰기 시작</button>
+    <p class="why" id="micWhy" hidden></p>
+  </div>
 </div>
 
 <!-- ══ 가로로 돌렸을 때 ════════════════════════════════════════════ -->
@@ -667,7 +673,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-3";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-4";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1001,7 +1007,7 @@
     navigator.mediaDevices.getUserMedia({ audio: MIC_WANT }).then(function (st) {
       if (dead()) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
       stream = st;
-      ctx = newCtx();
+      ctx = takeCtx();
       var rate = ctx.sampleRate;
       return smToken().then(function (tok) {
         if (!tok) throw new Error("no-key");
@@ -1571,25 +1577,36 @@
     try { rec.start(); } catch (e) { wantMic = false; }
   }
 
+  /* 시작 자리를 칠하는 데는 여기 한 군데뿐이다. 여러 군데서 글씨와 꼴을
+     따로 쓰면 어긋난다. */
+  function paintStart(label) {
+    micBtn.textContent = label || "눌러서 받아쓰기 시작";
+    micBtn.className = "btn primary big";
+    var why = document.getElementById("micWhy");
+    if (IS_IOS && standalone()) {
+      why.textContent = "아이폰은 열 때마다 한 번 눌러야 합니다. 애플이 마이크 허락을 기억하지 않습니다.";
+      why.hidden = false;
+    } else { why.hidden = true; }
+  }
   function micOn(label) {
     listening = true;
     micBtn.textContent = label || "받아쓰기 정지";
     micBtn.className = "btn stop";
+    document.getElementById("micWhy").hidden = true;
     render();
   }
   function micFail(msg) {
     wantMic = false; listening = false;
     micBtn.textContent = msg; micBtn.className = "btn";
+    document.getElementById("micWhy").hidden = true;
     keepAwake(false);
-    setTimeout(function () {
-      if (!listening) { micBtn.textContent = "받아쓰기 시작"; micBtn.className = "btn primary"; }
-    }, 3000);
+    setTimeout(function () { if (!listening) paintStart(); }, 3000);
   }
   function stopMic() {
     wantMic = false;
     if (engine() === "sm") smStop(); else { try { rec.stop(); } catch (e) {} }
     listening = false; micEntry = null;
-    micBtn.textContent = "받아쓰기 시작"; micBtn.className = "btn primary";
+    paintStart();
     keepAwake(false);
     entries.forEach(function (e) { e.live = false; });
     render();
@@ -1637,10 +1654,12 @@
   micBtn.addEventListener("click", function () {
     if (listening) { stopMic(); return; }
     if (engine() !== "sm" && !SR) return;
+    primeCtx();                       // 손가락이 닿은 지금 열어 둔다
     if (navigator.onLine === false) {
       micBtn.textContent = "인터넷이 없어 받아쓰기가 안 됩니다";
       micBtn.className = "btn";
-      setTimeout(function () { micBtn.textContent = "받아쓰기 시작"; micBtn.className = "btn primary"; }, 2600);
+      document.getElementById("micWhy").hidden = true;
+      setTimeout(function () { if (!listening) paintStart(); }, 2600);
       return;
     }
     startMic();
@@ -1698,6 +1717,25 @@
     lp.Q.value = 0.707;
     src.connect(lp);
     return lp;
+  }
+
+  /* 아이폰에서는 허락 창이 뜬 것을 "손가락이 닿았다"로 쳐 주지 않는다.
+     그래서 허락을 받고 나서 소리 길을 열면 잠든 채로 열려 소리가 흐르지
+     않는다. 손가락이 닿은 그 자리에서 미리 열어 두고 그것을 쓴다. */
+  var primed = null;
+  function primeCtx() {
+    try {
+      if (!primed || primed.state === "closed") primed = newCtx();
+      if (primed.state === "suspended" && primed.resume) {
+        var pr = primed.resume(); if (pr && pr.catch) pr.catch(function () {});
+      }
+    } catch (e) { primed = null; }
+    return primed;
+  }
+  function takeCtx() {
+    var c = primed; primed = null;
+    if (c && c.state !== "closed") return c;
+    return newCtx();
   }
 
   function newCtx() {
@@ -1858,15 +1896,34 @@
     try { if (node) node.disconnect(); } catch (e) {}
     try { if (src) src.disconnect(); } catch (e) {}
     if (ctx && ctx.state !== "closed") { try { var pr = ctx.close(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {} }
-    if (st) st.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    /* 아이폰 설치본은 앱을 열 때마다 마이크를 다시 묻는다(애플 제약).
+       놓아 버리면 잠깐 멈췄다 다시 켤 때도 또 묻는다. 끄는 동안에는
+       소리를 안 받게 꺼 두고, 쥐고 있다가 다시 쓴다. */
+    if (st && IS_IOS && standalone()) {
+      st.getTracks().forEach(function (t) { try { t.enabled = false; } catch (e) {} });
+      kept = st;
+    } else if (st) {
+      st.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    }
     smClosing = false;
+  }
+
+  var kept = null;                   // 쥐고 있는 마이크 (아이폰 설치본)
+  function askMic() {
+    if (kept && kept.getTracks().some(function (t) { return t.readyState === "live"; })) {
+      kept.getTracks().forEach(function (t) { try { t.enabled = true; } catch (e) {} });
+      var got = kept; kept = null;
+      return Promise.resolve(got);     // 다시 묻지 않는다
+    }
+    kept = null;
+    return navigator.mediaDevices.getUserMedia({ audio: MIC_WANT });
   }
 
   function startSM() {
     if (!smReady()) { micFail("설정에서 연결을 먼저 맞춰주세요"); return; }
-    navigator.mediaDevices.getUserMedia({ audio: MIC_WANT }).then(function (st) {
+    askMic().then(function (st) {
       smStream = st;
-      smCtx = newCtx();
+      smCtx = takeCtx();
       var rate = smCtx.sampleRate;
       return smToken().then(function (tok) {
         if (!tok) throw new Error("no-key");
@@ -2567,6 +2624,7 @@
 
   loadTalk();                       // 앱을 닫았다 열어도 아까 한 말이 그대로
   drawChips(); drawRoster(); render();
+  paintStart();
   if (done) setTimeout(autoStart, 400);   // 켜자마자 받아쓴다
 
   /* 앱이 뒤로 가거나 닫힐 때는 미룰 틈이 없다. 그 자리에서 담는다. */
