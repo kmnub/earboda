@@ -646,7 +646,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-6";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-7";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -980,6 +980,11 @@
       if (dead()) { releaseMic(st); cleanup(); return; }
       stream = st;
       ctx = takeCtx();
+      src = ctx.createMediaStreamSource(stream);
+      node = pump(ctx, src, function (buf) {
+        if (ws && ws.readyState === 1) { ws.send(buf); sent++; }
+      });
+      ui.cue("위 문장을 소리 내어 읽어주세요");
       return smToken().then(function (tok) {
         if (dead()) { cleanup(); return; }
         ws = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(tok));
@@ -1004,10 +1009,7 @@
           if (m.message === "RecognitionStarted") {
             started = true; t0 = Date.now();
             ui.cue("위 문장을 소리 내어 읽어주세요");
-            src = ctx.createMediaStreamSource(stream);
-            node = pump(ctx, src, function (buf) {
-              if (ws && ws.readyState === 1) { ws.send(buf); sent++; }
-            });
+            node.go();
 
             tick = setInterval(function () {
               if (dead()) { cleanup(); ui.done(false); return; }
@@ -1852,6 +1854,13 @@
       smStream = st;
       st.getTracks()[0].onended = function () { smDrop("마이크가 끊겼습니다"); };
       smCtx = takeCtx();
+      smSrc = smCtx.createMediaStreamSource(smStream);
+      smNode = pump(smCtx, smSrc, function (buf) {
+        if (!smWS || smWS.readyState !== 1) return;
+        // 끊긴 줄 모르고 쌓이기만 한다 (와이파이가 말없이 바뀔 때). 다시 붙는다.
+        if (smWS.bufferedAmount > 640000) { smDrop(); return; }
+        smWS.send(buf); smSent++;
+      });
       return smToken().then(function (tok) {
         if (run !== smRun) return;
         smWS = new WebSocket(SM_WS + "?jwt=" + encodeURIComponent(tok));
@@ -1881,13 +1890,7 @@
             document.getElementById("blocked").hidden = true;
             micOn();
             smSent = 0;
-            smSrc = smCtx.createMediaStreamSource(smStream);
-            smNode = pump(smCtx, smSrc, function (buf) {
-              if (!smWS || smWS.readyState !== 1) return;
-              // 끊긴 줄 모르고 쌓이기만 한다 (와이파이가 말없이 바뀔 때). 10초치면 다시 붙는다.
-              if (smWS.bufferedAmount > 320000) { smDrop(); return; }
-              smWS.send(buf); smSent++;
-            });
+            smNode.go();
             // 소리 길이 잠들어 있으면 "듣고 있어요" 라면서 아무것도 못 듣는다.
             // 전화가 와서 도중에 잠들기도 한다.
             var last = 0, beat = setInterval(function () {
@@ -1942,9 +1945,11 @@
     });
   }
 
-  // 마이크 소리를 16kHz 16비트로 바꿔 흘려보낸다. 받아쓰기와 등록이 같이 쓴다.
+  /* 마이크 소리를 16kHz 16비트로 바꿔 흘려보낸다. 받아쓰기와 등록이 같이 쓴다.
+     마이크가 열리고 연결되기까지 1~2초가 걸린다. 그 사이의 말을 버리면
+     첫마디가 잘리고 따라 읽기는 아예 안 맞는다. 담아 뒀다가 go() 때 보낸다. */
   function pump(ctx, src, send) {
-    var node = ctx.createScriptProcessor(4096, 1, 1), ratio = ctx.sampleRate / 16000, pos = 0;
+    var node = ctx.createScriptProcessor(4096, 1, 1), ratio = ctx.sampleRate / 16000, pos = 0, held = [];
     node.onaudioprocess = function (e) {
       var inp = e.inputBuffer.getChannelData(0), out = [];
       for (; pos < inp.length; pos += ratio) {
@@ -1952,8 +1957,12 @@
         out.push(Math.max(-32768, Math.min(32767, Math.round((a + (b - a) * (pos - i)) * 32767))));
       }
       pos -= inp.length;
-      send(new Int16Array(out).buffer);
+      var buf = new Int16Array(out).buffer;
+      if (!held) { send(buf); return; }
+      held.push(buf);
+      if (held.length > 40) held.shift();   // 10초치까지만
     };
+    node.go = function () { var h = held; held = null; h.forEach(send); };
     cutHighs(ctx, src).connect(node);
     node.connect(ctx.destination);
     return node;
