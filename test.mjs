@@ -164,4 +164,17 @@ await T('아이폰 설치본은 멈췄다 켜도 마이크를 다시 묻지 않�
   assert.match(await p.btn(), /눌러서/); await p.click('#micBtn'); await p.ms(700); await p.click('#micBtn'); await p.ms(200);
   await p.click('#micBtn'); await p.ms(700); assert.equal(await p.evaluate(() => asks), 1); assert.match(await p.btn(), /정지/);
 });
+await T('등록한 사람만: 나머지는 접히고, 이름표도 숨고, 껐다 켜도 남는다', { people: [{ ...me, spk: ['M'] }] }, async p => {
+  await p.evaluate(() => { say('나', '저녁 먹자'); say('S1', '오늘의 주요 뉴스입니다'); say('S2', '날씨 전해 드립니다'); });
+  assert.equal((await p.evaluate(() => utts())).length, 3); await p.click('#only');
+  assert.deepEqual(await p.evaluate(() => utts()), ['나: 저녁 먹자']); assert.equal(await p.locator('.folded').count(), 1);
+  assert.deepEqual(await p.locator('.chip-name').allInnerTexts(), ['나']);
+  await p.locator('.folded').first().click(); assert.equal((await p.evaluate(() => utts())).length, 3);
+  await p.reload(); await p.ms(1200); assert.deepEqual(await p.evaluate(() => utts()), ['나: 저녁 먹자']);
+  await p.click('#only'); assert.equal((await p.evaluate(() => utts())).length, 3); assert.equal(await p.locator('.chip-name').count(), 3);
+});
+await T('등록한 사람이 없으면 등록한 사람만은 걸리지 않는다', { ls: { only: '1' } }, async p => {
+  assert.ok(await p.locator('#only').isDisabled()); await p.evaluate(() => say('S1', '안녕하세요 반갑습니다'));
+  assert.equal((await p.evaluate(() => utts())).length, 1);
+});
 console.log(`${kind}: ${n} 통과, ${bad} 실패`); await b.close(); process.exit(bad ? 1 : 0);

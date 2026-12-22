@@ -193,7 +193,17 @@
     padding: calc(8px + var(--top)) 12px 8px;
     border-bottom: 1px solid var(--rule-soft);
   }
-  .wordmark { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
+  .only {
+    appearance: none; border: 0; background: transparent; color: var(--ink-2); cursor: pointer;
+    display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0; margin-right: auto;
+    font-family: var(--font); font-size: 16px; font-weight: 600;
+  }
+  .only i { flex: 0 0 auto; width: 44px; height: 26px; padding: 3px; border-radius: 13px; background: var(--ink-3); transition: background-color .15s; }
+  .only i::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: transform .15s; }
+  .only[aria-checked="true"] { color: var(--ink); }
+  .only[aria-checked="true"] i { background: var(--live); }
+  .only[aria-checked="true"] i::before { transform: translateX(18px); }
+  .only:disabled { opacity: .45; cursor: default; }
   .icon-btn {
     appearance: none; border: 1px solid var(--rule); background: var(--paper-2);
     color: var(--ink-2); border-radius: var(--r-ctrl); height: 40px; padding: 0 16px;
@@ -380,8 +390,8 @@
 
   <section class="step on" id="s1">
     <div class="body">
-      <h1>EARBODA</h1>
-      <p class="sub">여러 사람이 섞여 말해도 누가 한 말인지 나눠서 보여줍니다.</p>
+      <h1>누가 한 말인지<br>나눠서 보여줍니다</h1>
+      <p class="sub">여러 사람이 섞여 말해도 괜찮습니다.</p>
     </div>
     <div class="deck"><button class="btn primary" data-go="2">시작</button></div>
   </section>
@@ -473,7 +483,7 @@
 <!-- ══ 본 화면 ══════════════════════════════════════════════════════ -->
 <div class="screen" id="app" hidden>
   <header class="bar">
-    <div class="wordmark">EARBODA</div>
+    <button class="only" id="only" role="switch" aria-checked="false"><i></i>등록한 사람만</button>
     <button class="icon-btn" id="openPanel">설정</button>
   </header>
   <div class="chips" id="chips"></div>
@@ -646,7 +656,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-8";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-9";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -968,6 +978,7 @@
       p.spk = best.speaker_identifiers.slice(0, 3);
       p.voiceAt = Date.now();
       save();
+      drawChips(); render();
       ui.cue("목소리를 기억했습니다");
       ui.done(true);
     }
@@ -1147,7 +1158,7 @@
       feed.appendChild(old);
     }
     var sorted = entries.slice().sort(function (a, b) { return a.startedAt - b.startedAt; });
-    var fold = null;
+    var fold = null, hush = onlyKnown();
     function flush() {
       if (!fold) return;
       var b = document.createElement("button");
@@ -1166,7 +1177,7 @@
       var name = who ? who.name : "모르는 목소리";
       var unsure = en.conf < 0.7;
       // 꺼둔 사람이라도 확신이 낮으면 숨기지 않는다 — 잘못 지우는 쪽이 더 위험하다
-      if (who && !who.on && !unsure && !en.peek) {
+      if (who && !en.peek && (hush && !hasVoice(who) || !who.on && !unsure)) {
         if (!fold) fold = { n: 0, names: [], keys: [] };
         fold.n++; fold.keys.push(en.key);
         if (fold.names.indexOf(name) < 0) fold.names.push(name);
@@ -1211,9 +1222,27 @@
     save(); drawChips(); render();
   }
 
+  /* 등록한 사람만 — TV 나 옆 테이블처럼 목소리를 기억시키지 않은 말은 접는다.
+     아무도 등록하지 않았거나 화자를 못 나누는 방식이면 다 접혀 버리니 걸지 않는다. */
+  var onlyBtn = document.getElementById("only");
+  function canOnly() { return engine() === "sm" && people.some(hasVoice); }
+  function onlyKnown() {
+    try { return canOnly() && localStorage.getItem("only") === "1"; } catch (e) { return false; }
+  }
+  onlyBtn.addEventListener("click", function () {
+    var on = !onlyKnown();
+    try { localStorage.setItem("only", on ? "1" : ""); } catch (e) {}
+    if (on) entries.forEach(function (e) { e.peek = false; });
+    drawChips(); render();
+  });
+
   function drawChips() {
+    var hush = onlyKnown();
+    onlyBtn.disabled = !canOnly();
+    onlyBtn.setAttribute("aria-checked", String(hush));
     chipsEl.textContent = "";
     inRoom().forEach(function (p) {
+      if (hush && !hasVoice(p)) return;
       var wrap = document.createElement("div");
       wrap.className = "chip" + (p.on ? "" : " off") + (isNameless(p) ? " nameless" : "");
       paint(wrap, p);
@@ -1791,7 +1820,7 @@
     (list || []).forEach(function (sp) {
       if (!p || hasVoice(p) || smMap[sp.label] !== p.id || !(sp.speaker_identifiers || []).length) return;
       p.spk = sp.speaker_identifiers.slice(0, 3); p.voiceAt = Date.now();
-      save(); drawRoster();
+      save(); drawChips(); drawRoster();
     });
   }
 
@@ -2202,7 +2231,7 @@
     b.addEventListener("click", function () {
       if (wantMic) stopMic();
       try { localStorage.setItem("engine", b.getAttribute("data-eng")); } catch (e) {}
-      paintEngine();
+      paintEngine(); drawChips(); render();
     });
   });
   function saveAuth() {
