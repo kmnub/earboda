@@ -537,15 +537,6 @@
       </div>
     </div>
     <div class="sec">
-      <h3>주변 소리</h3>
-      <div class="sizer" id="noiseRow">
-        <button data-noise="0" aria-pressed="true">조용함</button>
-        <button data-noise="1" aria-pressed="false">시끄러움</button>
-        <button data-noise="2" aria-pressed="false">아주 시끄러움</button>
-      </div>
-      <p class="hint" id="noiseCue"></p>
-    </div>
-    <div class="sec">
       <h3>대화</h3>
       <button class="btn small" id="wipeTalk">지금까지 대화 지우기</button>
       <p class="hint" id="wipeTalkCue">사람과 목소리는 그대로 둡니다.</p>
@@ -655,7 +646,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-5";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-6";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1002,7 +993,6 @@
               language: "ko", model: "enhanced",
               diarization: "speaker",
               speaker_diarization_config: { get_speakers: true, prefer_current_speaker: true },
-              audio_filtering_config: { volume_threshold: NOISE[noiseLv()].th },
               enable_partials: true, max_delay: 2.5
             }
           }));
@@ -1611,19 +1601,6 @@
        AddTranscript / AddPartialTranscript 의 results[].alternatives[].speaker 에 S1, S2...
      긴 키를 그대로 쓰면 브라우저에 남는다. 임시키 서버가 생기면 smToken() 만 바꾸면 된다. */
 
-  /* 지하철 같은 데서는 소음도 말로 받아 적혀 엉뚱한 사람이 생긴다.
-     작은 소리를 버리고, 새 목소리를 덜 만들도록 조인다.
-     너무 조이면 조용히 말하는 사람까지 버리므로 본인이 고르게 한다. */
-  var NOISE = [
-    { th: 0, sens: 0.45, cue: "소리를 거르지 않습니다." },
-    { th: 2, sens: 0.30, cue: "아주 작은 소리만 걸러냅니다." },
-    { th: 5, sens: 0.20, cue: "더 걸러냅니다. 말머리가 잘려 되레 나빠질 수 있습니다." }
-  ];
-  function noiseLv() {
-    var v = 0; try { v = parseInt(localStorage.getItem("noise") || "0", 10); } catch (e) {}
-    return NOISE[v] ? v : 0;
-  }
-
   /* 마이크를 달라고 할 때 무엇을 바라는지 밝힌다. 멀리서 들려오는 말은
      소리가 작아, 저절로 키워 주는 것(autoGainControl)이 특히 크다. */
   var MIC_WANT = {
@@ -1719,7 +1696,7 @@
   // 등록해 둔 사람을 이름표와 함께 넘긴다 (식별자는 한 세션에 50개까지)
   function knownSpeakers() {
     var cfg = {
-      speaker_sensitivity: NOISE[noiseLv()].sens,
+      speaker_sensitivity: 0.45,
       // 비슷하게 들리면 방금 말하던 사람으로 둔다. 소음에 화자가 널뛰는 것을 막는다.
       prefer_current_speaker: true,
       // 모르는 목소리가 늘어나는 데에만 걸리는 상한이다. 등록한 사람은 그대로다.
@@ -1888,7 +1865,6 @@
               diarization: "speaker",
               // 등록해 둔 사람은 이름을 함께 보낸다. 그러면 S1 대신 이름이 붙어서 온다.
               speaker_diarization_config: knownSpeakers(),
-              audio_filtering_config: { volume_threshold: NOISE[noiseLv()].th },
               /* 조금 더 들어 보고 정하면 더 맞는다. 그동안에도 설익은 글은
                  바로바로 보여 주므로, 기다리는 티는 나지 않는다. */
               enable_partials: true,
@@ -1984,24 +1960,6 @@
   }
 
   /* ── 설정 ────────────────────────────────────────────────────────── */
-
-  /* 주변 소리 — 거르는 세기 */
-  function paintNoise() {
-    var lv = noiseLv();
-    [].forEach.call(document.querySelectorAll("#noiseRow button"), function (b) {
-      b.setAttribute("aria-pressed", String(parseInt(b.dataset.noise, 10) === lv));
-    });
-    var cue = NOISE[lv].cue;
-    // 듣는 중에 바꾸면 지금 연결에는 걸리지 않는다. 그 사실을 숨기지 않는다.
-    if (listening) cue += " 지금 듣는 중이라 다시 시작할 때부터 걸립니다.";
-    document.getElementById("noiseCue").textContent = cue;
-  }
-  [].forEach.call(document.querySelectorAll("#noiseRow button"), function (b) {
-    b.addEventListener("click", function () {
-      try { localStorage.setItem("noise", b.dataset.noise); } catch (e) {}
-      paintNoise();
-    });
-  });
 
   var SIZES = { sz1: 28, sz2: 36, sz3: 44 };
   Object.keys(SIZES).forEach(function (id) {
@@ -2295,7 +2253,7 @@
   }
 
   document.getElementById("openPanel").addEventListener("click", function () {
-    paintEngine(); paintNoise();
+    paintEngine();
     drawRoster(); probeStorage(); drawChecks(); panel.hidden = false; navPush("panel");
   });
   document.getElementById("closePanel").addEventListener("click", navBack);
@@ -2459,7 +2417,7 @@
   /* ── 시작 ────────────────────────────────────────────────────────── */
 
   // 예전에 기기에 직접 넣었던 긴 키를 지운다. 이제 서버에만 둔다.
-  try { ["smKey", "smAuth", "smUrl"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+  try { ["smKey", "smAuth", "smUrl", "noise"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
 
   /* 옛 주소(GitHub Pages)에는 /api/token 이 없다. 거기서 열면 화자 구분이
      깨지니 홈 화면에 남은 옛 아이콘도 새 주소로 보낸다. */
