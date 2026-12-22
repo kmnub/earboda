@@ -12,7 +12,7 @@ const PH = '오늘 점심에 뭐 드셨어요 저는 국수 먹었는데 생각�
 const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Version/18.2 Mobile/15E148 Safari/604.1';
 
 async function open(o) {
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, ...(o.ios ? { userAgent: IOS } : {}), ...(kind === 'chromium' ? { permissions: ['microphone'] } : {}) });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, ...(o.ios ? { userAgent: IOS } : {}), ...(kind === 'chromium' ? { permissions: ['microphone'] } : {}) });
   const p = await ctx.newPage(); p.errs = [];
   p.on('pageerror', e => p.errs.push(String(e)));
   await p.addInitScript((O) => {
@@ -62,7 +62,8 @@ async function open(o) {
 }
 let n = 0, bad = 0;
 async function T(name, o, fn) {
-  if (o.audio && kind === 'webkit') { console.log('  --  ' + name + ' (진짜 마이크가 없어 건너뜀)'); return; }
+  const skip = kind === 'webkit' && (o.audio ? '진짜 마이크' : o.touch ? '진짜 터치' : '');
+  if (skip) { console.log(`  --  ${name} (${skip}를 못 보내 건너뜀)`); return; }
   const p = await open({ people: [me], done: 1, ...o });
   try { await fn(p); assert.deepEqual(p.errs, []); n++; console.log('  ok  ' + name); }
   catch (e) { bad++; console.log('  !!  ' + name + '\n      ' + String(e.message).split('\n').slice(0, 8).join('\n      ')); }
@@ -164,17 +165,64 @@ await T('아이폰 설치본은 멈췄다 켜도 마이크를 다시 묻지 않�
   assert.match(await p.btn(), /눌러서/); await p.click('#micBtn'); await p.ms(700); await p.click('#micBtn'); await p.ms(200);
   await p.click('#micBtn'); await p.ms(700); assert.equal(await p.evaluate(() => asks), 1); assert.match(await p.btn(), /정지/);
 });
+const only = async p => { await p.click('#openPanel'); await p.ms(300); await p.click('#only'); await p.click('#closePanel'); await p.ms(350); };
 await T('등록한 사람만: 나머지는 접히고, 이름표도 숨고, 껐다 켜도 남는다', { people: [{ ...me, spk: ['M'] }] }, async p => {
   await p.evaluate(() => { say('나', '저녁 먹자'); say('S1', '오늘의 주요 뉴스입니다'); say('S2', '날씨 전해 드립니다'); });
-  assert.equal((await p.evaluate(() => utts())).length, 3); await p.click('#only');
+  assert.equal((await p.evaluate(() => utts())).length, 3); await only(p);
   assert.deepEqual(await p.evaluate(() => utts()), ['나: 저녁 먹자']); assert.equal(await p.locator('.folded').count(), 1);
   assert.deepEqual(await p.locator('.chip-name').allInnerTexts(), ['나']);
   await p.locator('.folded').first().click(); assert.equal((await p.evaluate(() => utts())).length, 3);
   await p.reload(); await p.ms(1200); assert.deepEqual(await p.evaluate(() => utts()), ['나: 저녁 먹자']);
-  await p.click('#only'); assert.equal((await p.evaluate(() => utts())).length, 3); assert.equal(await p.locator('.chip-name').count(), 3);
+  await only(p); assert.equal((await p.evaluate(() => utts())).length, 3); assert.equal(await p.locator('.chip-name').count(), 3);
 });
 await T('등록한 사람이 없으면 등록한 사람만은 걸리지 않는다', { ls: { only: '1' } }, async p => {
   assert.ok(await p.locator('#only').isDisabled()); await p.evaluate(() => say('S1', '안녕하세요 반갑습니다'));
   assert.equal((await p.evaluate(() => utts())).length, 1);
+});
+// 손가락으로 끈다. 크롬은 진짜 터치를 보내 touch-action 까지 본다. WebKit 은 포인터 이벤트로 흉내 낸다.
+const swipe = async (p, x, y, dx, dy) => {
+  const at = i => [x + dx * i / 8, y + dy * i / 8];
+  if (kind === 'chromium') {
+    const c = await p.context().newCDPSession(p), send = (type, i) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at(i)[0], y: at(i)[1] }] });
+    await send('touchStart', 0); for (let i = 1; i <= 8; i++) { await send('touchMove', i); await p.ms(16); } await send('touchEnd');
+  } else await p.evaluate(([x, y, dx, dy]) => {
+    const el = document.elementFromPoint(x, y), ev = (t, i, b) => el.dispatchEvent(new PointerEvent(t, { bubbles: true, isPrimary: true, pointerId: 1, buttons: b, clientX: x + dx * i / 8, clientY: y + dy * i / 8 }));
+    ev('pointerdown', 0, 1); for (let i = 1; i <= 8; i++) ev('pointermove', i, 1); ev('pointerup', 8, 0);
+  }, [x, y, dx, dy]);
+  await p.ms(350);
+};
+const shown = p => p.evaluate(() => { const r = document.getElementById('shade').getBoundingClientRect(); return !document.getElementById('panel').hidden && Math.abs(r.top) < 1; });
+const many = [...'가나다라마바'].map((n, i) => ({ id: 'q' + i, name: '손님' + n, tone: 't' + (i + 1), on: true, inRoom: true }));
+await T('이름 줄을 끌어내리면 설정이 열리고, 밀어 올리면 닫힌다', { people: [me, ...many] }, async p => {
+  assert.equal(await p.locator('#only').isVisible(), false);
+  await swipe(p, 60, 28, 0, 160); assert.ok(await shown(p)); assert.ok(await p.locator('#veil').isHidden());   // 이름표 위에서 끌어도 이름 창이 안 뜬다
+  const h = await p.evaluate(() => document.getElementById('closePanel').getBoundingClientRect().top + 20);
+  await swipe(p, 195, h, 0, -160); assert.ok(await p.locator('#panel').isHidden());
+  await swipe(p, 60, 28, 0, 24); assert.ok(await p.locator('#panel').isHidden());                                // 조금 끌다 놓으면 도로 올라간다
+  await swipe(p, 195, 70, 0, 160); assert.ok(await shown(p));                                                    // 화살표를 잡아도
+  await swipe(p, 195, 820, 0, -120); assert.ok(await p.locator('#panel').isHidden());                            // 바깥을 밀어 올려도
+  assert.match(await p.btn(), /정지/);                                                                            // 그동안 받아쓰기는 끊기지 않는다
+  assert.equal(await p.evaluate(() => loads), 1);
+});
+await T('이름 줄은 옆으로 넘어가고, 그때 설정은 열리지 않는다', { people: [me, ...many], touch: 1 }, async p => {
+  await swipe(p, 300, 28, -200, 12); assert.ok(await p.locator('#panel').isHidden());
+  assert.ok(await p.evaluate(() => document.getElementById('chips').scrollLeft > 50));
+});
+await T('화살표를 누르거나, 바깥을 누르거나, 뒤로 가도 된다', {}, async p => {
+  await p.click('#openPanel'); await p.ms(300); assert.ok(await shown(p));
+  await p.goBack(); await p.ms(350); assert.ok(await p.locator('#panel').isHidden());
+  await p.click('#openPanel'); await p.ms(300); await p.evaluate(() => document.getElementById('panelVeil').click()); await p.ms(350); assert.ok(await p.locator('#panel').isHidden());
+  await p.click('#openPanel'); await p.ms(300); for (let i = 0; i < 5; i++) await p.click('#verLabel');
+  assert.ok(await p.locator('#adminOnly').isVisible()); await p.click('#closePanel'); await p.ms(350);
+  await p.click('#openPanel'); await p.ms(300); assert.ok(await p.locator('#adminOnly').isHidden());
+});
+await T('마우스로 끌고 놓은 것이 누른 것으로 치이지 않는다', { touch: 1 }, async p => {
+  const drag = async (x, y, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y + dy, { steps: 8 }); await p.mouse.up(); await p.ms(400); };
+  await p.click('#openPanel'); await p.ms(300); await p.click('#closePanel'); await p.ms(350);      // 뒤로 갈 데를 하나 만들어 둔다
+  await drag(195, 70, 160); assert.ok(await shown(p));
+  const y = await p.evaluate(() => document.getElementById('closePanel').getBoundingClientRect().top + 20);
+  await drag(195, y, -30); assert.ok(await shown(p));                                                // 조금 밀다 말면 열린 채로
+  await drag(195, y, -160); assert.ok(await p.locator('#panel').isHidden()); assert.equal(await p.evaluate(() => loads), 1);
+  assert.match(await p.btn(), /정지/);
 });
 console.log(`${kind}: ${n} 통과, ${bad} 실패`); await b.close(); process.exit(bad ? 1 : 0);

@@ -92,6 +92,7 @@
     --accent: #EDF0F4; --accent-ink: #121417;
   }
 
+  html { overscroll-behavior: none; }   /* 끌어내리다 새로고침되면 받아쓰기가 끊긴다 */
   body { background: var(--paper-sunk); color: var(--ink); font-family: var(--font); -webkit-text-size-adjust: 100%; }
   .screen { max-width: 440px; margin: 0 auto; height: 100dvh; background: var(--paper); display: flex; flex-direction: column; overflow: hidden; }
   @media (min-width: 520px) { .screen { border-inline: 1px solid var(--rule); } }
@@ -188,32 +189,29 @@
   .mock-fold b { font-weight: 600; background: var(--paper-sunk); color: var(--ink-2); border-radius: 999px; padding: 2px 8px; }
 
   /* ── 본 화면 ───────────────────────────────────────────────────────── */
-  .bar {
-    display: flex; align-items: center; flex: 0 0 auto;
-    padding: calc(8px + var(--top)) 12px 8px;
-    border-bottom: 1px solid var(--rule-soft);
+  /* 맨 위는 사람뿐이다. 이 줄을 잡고 끌어내리면 설정이 따라 내려온다. */
+  .top { position: relative; z-index: 1; flex: 0 0 auto; padding-top: var(--top); border-bottom: 1px solid var(--rule-soft); }
+  .top, .top * { touch-action: pan-x; }   /* 옆으로는 넘기고, 아래로는 우리가 받는다 */
+  .pull {
+    appearance: none; border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
+    position: relative; display: block; width: 100%; height: 24px; padding: 0;
   }
+  .pull::after { content: ""; position: absolute; inset: 0 0 -12px; }   /* 화살표는 작아도 누를 자리는 넉넉하게 */
+  .pull svg { display: block; width: 20px; height: 20px; margin: 0 auto; }
   .only {
-    appearance: none; border: 0; background: transparent; color: var(--ink-2); cursor: pointer;
-    display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0; margin-right: auto;
-    font-family: var(--font); font-size: 16px; font-weight: 600;
+    appearance: none; border: 0; background: transparent; color: var(--ink); cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 0;
+    font-family: var(--font); font-size: 16px; font-weight: 600; text-align: left;
   }
   .only i { flex: 0 0 auto; width: 44px; height: 26px; padding: 3px; border-radius: 13px; background: var(--ink-3); transition: background-color .15s; }
   .only i::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: transform .15s; }
-  .only[aria-checked="true"] { color: var(--ink); }
   .only[aria-checked="true"] i { background: var(--live); }
   .only[aria-checked="true"] i::before { transform: translateX(18px); }
   .only:disabled { opacity: .45; cursor: default; }
-  .icon-btn {
-    appearance: none; border: 1px solid var(--rule); background: var(--paper-2);
-    color: var(--ink-2); border-radius: var(--r-ctrl); height: 40px; padding: 0 16px;
-    font-family: var(--font); font-size: 14px; font-weight: 500; cursor: pointer;
-  }
-
   /* 칩 = 지금 이 자리에 있는 사람. 보관함과 다르다. */
   .chips {
-    display: flex; gap: 8px; padding: 8px 12px; overflow-x: auto;
-    scrollbar-width: none; flex: 0 0 auto; border-bottom: 1px solid var(--rule-soft);
+    display: flex; gap: 8px; padding: 8px 12px 0; overflow-x: auto;
+    scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 22px), transparent 100%);
   }
@@ -346,13 +344,17 @@
   .pair .btn.del { flex: 0 0 auto; padding: 0 16px; color: var(--warn); border-color: var(--warn); }
 
   /* ── 설정 ──────────────────────────────────────────────────────────── */
-  .panel { position: fixed; inset: 0; z-index: 40; background: var(--paper); max-width: 440px; margin: 0 auto; overflow-y: auto; }
-  .panel-bar {
-    display: flex; align-items: center; padding: calc(8px + var(--top)) 12px 8px;
-    border-bottom: 1px solid var(--rule); position: sticky; top: 0; background: var(--paper); z-index: 2;
+  .panel { --open: 0; position: fixed; inset: 0; z-index: 40; max-width: 440px; margin: 0 auto; overflow: hidden; }
+  .panel-veil { position: absolute; inset: 0; background: var(--veil); opacity: var(--open); transition: opacity .2s ease-out; touch-action: none; }
+  .shade {
+    position: absolute; inset: 0 0 auto; max-height: calc(100dvh - 48px); display: flex; flex-direction: column;
+    padding-top: var(--top); background: var(--paper); border-radius: 0 0 var(--r-card) var(--r-card); border-bottom: 1px solid var(--rule);
+    transform: translateY(calc((var(--open) - 1) * 100%)); transition: transform .2s ease-out;
   }
-  .panel-bar h2 { font-size: 18px; font-weight: 700; letter-spacing: -.02em; margin-right: auto; }
-  .panel-body { padding: 16px 12px 36px; display: grid; gap: 24px; }
+  .panel.drag .shade, .panel.drag .panel-veil { transition: none; }
+  .panel-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px 8px; display: grid; gap: 24px; }
+  .shade .pull { flex: 0 0 auto; height: 44px; touch-action: none; }
+  .shade .pull::after { content: none; }
   .sec { display: grid; gap: 8px; }
   .sec > h3 { font-size: 13px; font-weight: 600; color: var(--ink-3); }
   .sizer { display: flex; gap: 8px; }
@@ -363,7 +365,6 @@
   .sizer button:nth-of-type(2) { font-size: 16px; }
   .sizer button:nth-of-type(3) { font-size: 20px; }
   .hint { font-size: 12px; line-height: 1.6; color: var(--ink-3); word-break: keep-all; }
-  #authRow button { font-size: 15px; }
   #smBox input {
     width: 100%; font-size: 15px; font-family: var(--font);
     padding: 12px 14px; border-radius: var(--r-ctrl);
@@ -482,11 +483,10 @@
 
 <!-- ══ 본 화면 ══════════════════════════════════════════════════════ -->
 <div class="screen" id="app" hidden>
-  <header class="bar">
-    <button class="only" id="only" role="switch" aria-checked="false"><i></i>등록한 사람만</button>
-    <button class="icon-btn" id="openPanel">설정</button>
+  <header class="top" id="top">
+    <div class="chips" id="chips"></div>
+    <button class="pull" id="openPanel" aria-label="설정 열기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
   </header>
-  <div class="chips" id="chips"></div>
   <button class="newver" id="newver" hidden>새 버전이 준비됐습니다 — 눌러서 켜기</button>
   <div class="blocked" id="blocked" hidden>
     <b id="blockedWhat">받아쓰기가 시작되지 않습니다</b>
@@ -515,13 +515,15 @@
 </div>
 
 <!-- ══ 설정 ════════════════════════════════════════════════════════ -->
-<section class="panel" id="panel" hidden>
-  <div class="panel-bar">
-    <h2>설정</h2>
-    <button class="icon-btn" id="closePanel">닫기</button>
-  </div>
+<section class="panel" id="panel" aria-label="설정" hidden>
+  <div class="panel-veil" id="panelVeil"></div>
+  <div class="shade" id="shade">
   <div class="panel-body">
 
+    <div class="sec">
+      <button class="only" id="only" role="switch" aria-checked="false">등록한 사람만 보기<i></i></button>
+      <p class="hint" id="onlyCue"></p>
+    </div>
     <div class="sec">
       <h3>글씨 크기</h3>
       <div class="sizer">
@@ -608,6 +610,8 @@
     </div>
 
   </div>
+  <button class="pull" id="closePanel" aria-label="설정 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+  </div>
 </section>
 
 <!-- ══ 사람 시트 ════════════════════════════════════════════════════ -->
@@ -656,7 +660,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-9";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-10";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1120,10 +1124,7 @@
   function navPop() {
     var top = nav.pop();
     if (!top) return;
-    if (top.k === "panel") {
-      document.getElementById("panel").hidden = true;
-      document.getElementById("adminOnly").hidden = true;   // 켜 둔 채 건네면 숨긴 의미가 없다
-    }
+    if (top.k === "panel") tuckPanel();
     else if (top.k === "sheet") hideSheet();
     else if (top.k === "roster") document.getElementById("rosterVeil").hidden = true;
     else if (top.k === "step") showStep(top.v);
@@ -1240,6 +1241,8 @@
     var hush = onlyKnown();
     onlyBtn.disabled = !canOnly();
     onlyBtn.setAttribute("aria-checked", String(hush));
+    document.getElementById("onlyCue").textContent = canOnly()
+      ? "TV 소리나 다른 사람 말은 한 줄로 접습니다." : "목소리를 기억시킨 사람이 있어야 켤 수 있습니다.";
     chipsEl.textContent = "";
     inRoom().forEach(function (p) {
       if (hush && !hasVoice(p)) return;
@@ -2290,11 +2293,70 @@
     ws.onerror = function () { if (!done) { done = true; clearTimeout(t); cue.textContent = "연결하지 못했습니다."; } };
   }
 
-  document.getElementById("openPanel").addEventListener("click", function () {
-    paintEngine();
-    drawRoster(); probeStorage(); drawChecks(); panel.hidden = false; navPush("panel");
-  });
+  /* ── 위에서 끌어내리는 설정 ───────────────────────────────────────
+     이름 줄을 잡고 내리면 손가락을 따라 내려온다. 끌 줄 몰라도 되게
+     화살표를 눌러도 열리고 닫힌다. --open 은 0(접힘)에서 1(다 내려옴). */
+  var shade = document.getElementById("shade"), tuckT = null;
+  function slide(v, drag) {
+    panel.classList.toggle("drag", !!drag);
+    panel.style.setProperty("--open", v);
+  }
+  function readyPanel() {
+    clearTimeout(tuckT);
+    document.getElementById("adminOnly").hidden = true;   // 켜 둔 채 건네면 숨긴 의미가 없다
+    if (!panel.hidden) return;
+    paintEngine(); drawRoster(); probeStorage(); drawChecks();
+    panel.hidden = false;
+    void shade.offsetHeight;          // 접힌 자리를 한 번 그려야 거기서부터 움직인다
+  }
+  function openPanel() {
+    if (nav.some(function (n) { return n.k === "panel"; })) return;
+    readyPanel(); slide(1); navPush("panel");
+  }
+  function tuckPanel() {
+    slide(0);
+    tuckT = setTimeout(function () { panel.hidden = true; }, 200);
+  }
+  function draggable(el, opening) {
+    var x0 = 0, y0 = null, moved = false;
+    el.addEventListener("pointerdown", function (e) {
+      if (!e.isPrimary || e.button) return;
+      x0 = e.clientX; y0 = e.clientY; moved = false;
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (y0 === null || !e.buttons) { y0 = null; return; }
+      var dy = e.clientY - y0;
+      if (!moved) {
+        if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(e.clientX - x0)) return;
+        if (dy > 0 !== opening) { y0 = null; return; }
+        moved = true;
+        // 듣는 중에는 이름표가 새로 그려진다. 잡은 것이 사라져도 놓치지 않게 붙든다.
+        try { el.setPointerCapture(e.pointerId); } catch (x) {}
+        if (opening) readyPanel();
+      }
+      slide(Math.max(0, Math.min(1, (opening ? 0 : 1) + dy / shade.offsetHeight)), true);
+    });
+    function end(e) {
+      if (y0 === null) return;
+      var far = Math.abs(e.clientY - y0) > 40 && (e.clientY > y0) === opening && e.type === "pointerup";
+      y0 = null;
+      if (!moved) return;
+      if (opening) { if (far) openPanel(); else tuckPanel(); }
+      else if (far) navBack(); else slide(1);
+    }
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    // 끌고 손을 뗀 것이 이름표를 누른 것으로 치이지 않게 한다 (detail 0 은 자판)
+    el.addEventListener("click", function (e) {
+      if (moved && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  }
+  draggable(document.getElementById("top"), true);
+  draggable(document.getElementById("closePanel"), false);
+  draggable(document.getElementById("panelVeil"), false);
+  document.getElementById("openPanel").addEventListener("click", openPanel);
   document.getElementById("closePanel").addEventListener("click", navBack);
+  document.getElementById("panelVeil").addEventListener("click", navBack);
 
   /* ══ 첫 설정 ══════════════════════════════════════════════════════ */
 
@@ -2447,7 +2509,7 @@
     if (wantMic) stopMic();
     clearTalk();                      // 처음부터 다시라면 지난 자막도 끝난 것이다
     szIndex = 1; paintSize(); drawSetupPeople(); nav = []; showStep(1);
-    panel.hidden = true;
+    slide(0); panel.hidden = true;
     document.getElementById("app").hidden = true;
     document.getElementById("setup").hidden = false;
   });
