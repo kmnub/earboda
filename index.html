@@ -660,7 +660,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-10";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.22-11";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -2323,7 +2323,8 @@
       if (!e.isPrimary || e.button) return;
       x0 = e.clientX; y0 = e.clientY; moved = false;
     });
-    el.addEventListener("pointermove", function (e) {
+    // 마우스로 빨리 끌면 재기도 전에 el 밖으로 나간다. 그래서 창에서 듣는다.
+    window.addEventListener("pointermove", function (e) {
       if (y0 === null || !e.buttons) { y0 = null; return; }
       var dy = e.clientY - y0;
       if (!moved) {
@@ -2344,8 +2345,8 @@
       if (opening) { if (far) openPanel(); else tuckPanel(); }
       else if (far) navBack(); else slide(1);
     }
-    el.addEventListener("pointerup", end);
-    el.addEventListener("pointercancel", end);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
     // 끌고 손을 뗀 것이 이름표를 누른 것으로 치이지 않게 한다 (detail 0 은 자판)
     el.addEventListener("click", function (e) {
       if (moved && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
