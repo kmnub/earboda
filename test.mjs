@@ -165,7 +165,7 @@ await T('아이폰 설치본은 멈췄다 켜도 마이크를 다시 묻지 않�
   assert.match(await p.btn(), /눌러서/); await p.click('#micBtn'); await p.ms(700); await p.click('#micBtn'); await p.ms(200);
   await p.click('#micBtn'); await p.ms(700); assert.equal(await p.evaluate(() => asks), 1); assert.match(await p.btn(), /정지/);
 });
-const only = async p => { await p.click('#openPanel'); await p.ms(300); await p.click('#only'); await p.click('#closePanel'); await p.ms(350); };
+const only = async p => { await p.click('#pull'); await p.ms(300); await p.click('#only'); await p.click('#pull'); await p.ms(350); };
 await T('등록한 사람만: 나머지는 접히고, 이름표도 숨고, 껐다 켜도 남는다', { people: [{ ...me, spk: ['M'] }] }, async p => {
   await p.evaluate(() => { say('나', '저녁 먹자'); say('S1', '오늘의 주요 뉴스입니다'); say('S2', '날씨 전해 드립니다'); });
   assert.equal((await p.evaluate(() => utts())).length, 3); await only(p);
@@ -191,36 +191,53 @@ const swipe = async (p, x, y, dx, dy) => {
   }, [x, y, dx, dy]);
   await p.ms(350);
 };
-const shown = p => p.evaluate(() => { const r = document.getElementById('shade').getBoundingClientRect(); return !document.getElementById('panel').hidden && Math.abs(r.top) < 1; });
+const shown = p => p.evaluate(() => { const r = document.getElementById('panel').getBoundingClientRect(); return !document.getElementById('panel').hidden && Math.abs(r.top) < 1; });
 const many = [...'가나다라마바'].map((n, i) => ({ id: 'q' + i, name: '손님' + n, tone: 't' + (i + 1), on: true, inRoom: true }));
 await T('이름 줄을 끌어내리면 설정이 열리고, 밀어 올리면 닫힌다', { people: [me, ...many] }, async p => {
   assert.equal(await p.locator('#only').isVisible(), false);
   await swipe(p, 60, 28, 0, 160); assert.ok(await shown(p)); assert.ok(await p.locator('#veil').isHidden());   // 이름표 위에서 끌어도 이름 창이 안 뜬다
-  const h = await p.evaluate(() => document.getElementById('closePanel').getBoundingClientRect().top + 20);
+  const h = await p.evaluate(() => document.getElementById('pull').getBoundingClientRect().top + 10);
   await swipe(p, 195, h, 0, -160); assert.ok(await p.locator('#panel').isHidden());
   await swipe(p, 60, 28, 0, 24); assert.ok(await p.locator('#panel').isHidden());                                // 조금 끌다 놓으면 도로 올라간다
   await swipe(p, 195, 70, 0, 160); assert.ok(await shown(p));                                                    // 화살표를 잡아도
-  await swipe(p, 195, 820, 0, -120); assert.ok(await p.locator('#panel').isHidden());                            // 바깥을 밀어 올려도
+  await swipe(p, 195, 780, 0, -120); assert.ok(await p.locator('#panel').isHidden());                            // 바깥을 밀어 올려도
   assert.match(await p.btn(), /정지/);                                                                            // 그동안 받아쓰기는 끊기지 않는다
   assert.equal(await p.evaluate(() => loads), 1);
 });
+await T('이름 줄이 통째로 손가락을 따라 내려오고, 설정이 그 위에 붙어 있다', { touch: 1 }, async p => {
+  const at = () => p.evaluate(() => ({ 줄: document.getElementById('top').getBoundingClientRect().top, 설정밑: document.getElementById('panel').getBoundingClientRect().bottom }));
+  const c = await p.context().newCDPSession(p), go = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 60, y }] });
+  await go('touchStart', 28); for (let y = 38; y <= 228; y += 10) await go('touchMove', y); await p.ms(60);
+  const a = await at(); assert.ok(Math.abs(a.줄 - 200) < 2 && Math.abs(a.설정밑 - a.줄) < 1, JSON.stringify(a)); await go('touchEnd'); await p.ms(400);
+  assert.ok(await shown(p)); assert.ok(await p.locator('.chip-name').first().isVisible());                       // 다 내려와도 이름은 보인다
+  assert.ok(await p.evaluate(() => document.getElementById('panel').classList.contains('fit')));
+  await swipe(p, 100, 300, 0, -120); assert.ok(await p.locator('#panel').isHidden());                            // 짧으면 설정 어디를 밀어 올려도 닫힌다
+  await p.click('#pull'); await p.ms(350); for (let i = 0; i < 5; i++) await p.click('#verLabel'); await p.ms(500);
+  assert.ok(await shown(p)); await swipe(p, 100, 500, 0, -200); assert.ok(await shown(p));                       // 길면 넘겨진다
+  assert.ok(await p.evaluate(() => document.querySelector('.panel-body').scrollTop > 100));
+});
+// iOS 26 부터: 위 가운데 4px 아래에 폭 90% 넘는 불투명한 고정 줄이 없으면 시계 밑이 흐려진다
+const solidTop = p => p.evaluate(() => { let e = document.elementFromPoint(innerWidth / 2, 4); while (e && !/fixed|sticky/.test(getComputedStyle(e).position)) e = e.parentElement;
+  if (!e) return false; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width >= .9 * (innerWidth - 8) && r.height > 10 && /^rgb\(/.test(c.backgroundColor) && c.opacity === '1'; });
+await T('아이폰 위쪽이 흐려지지 않을 조건을 갖춘다', {}, async p => { assert.ok(await solidTop(p)); await p.click('#pull'); await p.ms(350); assert.ok(await solidTop(p)); });
+await T('첫 설정 화면도 갖춘다', { done: 0 }, async p => assert.ok(await solidTop(p)));
 await T('이름 줄은 옆으로 넘어가고, 그때 설정은 열리지 않는다', { people: [me, ...many], touch: 1 }, async p => {
   await swipe(p, 300, 28, -200, 12); assert.ok(await p.locator('#panel').isHidden());
   assert.ok(await p.evaluate(() => document.getElementById('chips').scrollLeft > 50));
 });
 await T('화살표를 누르거나, 바깥을 누르거나, 뒤로 가도 된다', {}, async p => {
-  await p.click('#openPanel'); await p.ms(300); assert.ok(await shown(p));
+  await p.click('#pull'); await p.ms(300); assert.ok(await shown(p));
   await p.goBack(); await p.ms(350); assert.ok(await p.locator('#panel').isHidden());
-  await p.click('#openPanel'); await p.ms(300); await p.evaluate(() => document.getElementById('panelVeil').click()); await p.ms(350); assert.ok(await p.locator('#panel').isHidden());
-  await p.click('#openPanel'); await p.ms(300); for (let i = 0; i < 5; i++) await p.click('#verLabel');
-  assert.ok(await p.locator('#adminOnly').isVisible()); await p.click('#closePanel'); await p.ms(350);
-  await p.click('#openPanel'); await p.ms(300); assert.ok(await p.locator('#adminOnly').isHidden());
+  await p.click('#pull'); await p.ms(300); await p.evaluate(() => document.getElementById('panelVeil').click()); await p.ms(350); assert.ok(await p.locator('#panel').isHidden());
+  await p.click('#pull'); await p.ms(300); for (let i = 0; i < 5; i++) await p.click('#verLabel');
+  assert.ok(await p.locator('#adminOnly').isVisible()); await p.click('#pull'); await p.ms(350);
+  await p.click('#pull'); await p.ms(300); assert.ok(await p.locator('#adminOnly').isHidden());
 });
 await T('마우스로 끌고 놓은 것이 누른 것으로 치이지 않는다', { touch: 1 }, async p => {
   const drag = async (x, y, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y + dy, { steps: 8 }); await p.mouse.up(); await p.ms(400); };
-  await p.click('#openPanel'); await p.ms(300); await p.click('#closePanel'); await p.ms(350);      // 뒤로 갈 데를 하나 만들어 둔다
+  await p.click('#pull'); await p.ms(300); await p.click('#pull'); await p.ms(350);      // 뒤로 갈 데를 하나 만들어 둔다
   await drag(195, 70, 160); assert.ok(await shown(p));
-  const y = await p.evaluate(() => document.getElementById('closePanel').getBoundingClientRect().top + 20);
+  const y = await p.evaluate(() => document.getElementById('pull').getBoundingClientRect().top + 10);
   await drag(195, y, -30); assert.ok(await shown(p));                                                // 조금 밀다 말면 열린 채로
   await drag(195, y, -160); assert.ok(await p.locator('#panel').isHidden()); assert.equal(await p.evaluate(() => loads), 1);
   assert.match(await p.btn(), /정지/);
