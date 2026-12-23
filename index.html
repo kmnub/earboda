@@ -149,7 +149,7 @@
   .rec .script .w.read { color: var(--ink); font-weight: 600; }
 
   /* ── 사람 줄 ───────────────────────────────────────────────────────── */
-  .plist { display: grid; gap: 8px; }
+  .plist { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .prow {
     display: flex; align-items: center; gap: 8px;
     border: 1px solid var(--rule); border-radius: var(--r-box);
@@ -201,20 +201,29 @@
   .chips, .chips *, .pull, .pull * { touch-action: pan-x; }   /* 옆으로는 넘기고, 위아래로는 우리가 받는다 */
   .pull {
     appearance: none; border: 0; background: transparent; color: var(--ink-3); cursor: pointer;
-    position: relative; display: block; width: 100%; height: 24px; padding: 0;
-  }
-  .pull::after { content: ""; position: absolute; inset: 0 0 -12px; }   /* 화살표는 작아도 누를 자리는 넉넉하게 */
+    display: block; width: 100%; height: 32px; padding: 0;
+  }   /* .top 밖으로 삐져나오게 늘리지 말 것 — 크롬이 그 자리를 바탕색 띠로 칠한다 */
   .pull svg { display: block; width: 20px; height: 20px; margin: 0 auto; transform: scaleY(calc(1 - 2 * var(--open))); transition: transform .25s; }
-  .only {
-    appearance: none; border: 0; background: transparent; color: var(--ink); cursor: pointer;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 0;
-    font-family: var(--font); font-size: 16px; font-weight: 600; text-align: left;
+  /* 켜고 끄는 것은 모두 이 모양이다. 색만으로는 켜졌는지 알기 어려워 글자를 같이 적는다. */
+  .sw {
+    flex: 0 0 auto; position: relative; width: 84px; height: 40px; border-radius: 20px;
+    background: var(--ink-2); color: var(--paper-2); font: 700 15px/40px var(--font); font-style: normal; transition: background-color .15s;
   }
-  .only i { flex: 0 0 auto; width: 44px; height: 26px; padding: 3px; border-radius: 13px; background: var(--ink-3); transition: background-color .15s; }
-  .only i::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: transform .15s; }
-  .only[aria-checked="true"] i { background: var(--live); }
-  .only[aria-checked="true"] i::before { transform: translateX(18px); }
-  .only:disabled { opacity: .45; cursor: default; }
+  .sw::before { content: ""; position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: var(--paper-2); transition: transform .15s; }
+  .sw::after { content: "꺼짐"; position: absolute; right: 11px; }
+  [aria-checked="true"] > .sw, [aria-pressed="true"] > .sw { background: var(--on, var(--live)); }
+  [aria-checked="true"] > .sw::before, [aria-pressed="true"] > .sw::before { transform: translateX(44px); }
+  [aria-checked="true"] > .sw::after, [aria-pressed="true"] > .sw::after { content: "켜짐"; right: auto; left: 12px; }
+  .only {
+    appearance: none; width: 100%; display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left;
+    border: 2px solid var(--rule); background: var(--paper-2); color: var(--ink); border-radius: var(--r-box); padding: 16px 14px;
+    font-family: var(--font); font-size: 19px; font-weight: 700; line-height: 1.35; word-break: keep-all;
+  }
+  .only > span { flex: 1; min-width: 0; }
+  .only small { display: block; margin-top: 4px; font-size: 15px; font-weight: 400; line-height: 1.45; color: var(--ink-2); }
+  .only[aria-checked="true"] { border-color: var(--live); background: var(--live-bg); }
+  .only:disabled { cursor: default; }
+  .only:disabled .sw { opacity: .4; }   /* 왜 잠겼는지는 또렷이 읽혀야 한다 */
   /* 칩 = 지금 이 자리에 있는 사람. 보관함과 다르다. */
   .chips {
     display: flex; gap: 8px; padding: 8px 12px 0; overflow-x: auto;
@@ -336,50 +345,54 @@
 
   .eyerow {
     appearance: none; width: 100%; display: flex; align-items: center; gap: 12px;
-    font-family: var(--font); font-size: 16px; font-weight: 600; cursor: pointer;
+    font-family: var(--font); font-size: 18px; font-weight: 600; cursor: pointer;
     border: 1.5px solid var(--c); background: var(--cb); color: var(--c);
-    border-radius: var(--r-ctrl); padding: 16px 16px; text-align: left;
+    border-radius: var(--r-ctrl); padding: 12px 12px 12px 16px; text-align: left;
   }
-  .eyerow svg { width: 18px; height: 18px; flex: 0 0 auto; }
-  .eyerow .onoff { margin-left: auto; font-size: 13px; border-radius: 999px; padding: 4px 12px; background: var(--c); color: var(--paper-2); }
+  .eyerow { word-break: keep-all; line-height: 1.3; }
+  .eyerow svg { display: block; width: 22px; height: 22px; }
+  .eyerow .sw { --on: var(--c); margin-left: auto; }
   .eyerow[aria-pressed="false"] { border-color: var(--rule); background: transparent; color: var(--ink-3); }
-  .eyerow[aria-pressed="false"] .onoff { background: var(--paper-sunk); color: var(--ink-2); }
   .pair { display: flex; gap: 8px; }
   .pair .btn { width: auto; flex: 1; min-height: 48px; font-size: 16px; }
   .pair .btn.del { flex: 0 0 auto; padding: 0 16px; color: var(--warn); border-color: var(--warn); }
 
   /* ── 설정 ──────────────────────────────────────────────────────────── */
   .panel {
-    position: absolute; inset: auto 0 calc(100% - var(--top)); max-height: calc(100dvh - 130px); display: flex; flex-direction: column;
+    position: absolute; inset: auto 0 calc(100% - var(--top)); max-height: calc(100dvh - 120px); display: flex; flex-direction: column;
     padding-top: var(--top); background: var(--paper); transform: translateY(calc((var(--open) - 1) * var(--top)));
   }
-  .panel-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px; display: grid; gap: 24px; border-bottom: 1px solid var(--rule-soft); }
+  .panel-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; border-bottom: 1px solid var(--rule-soft); }
   .panel.fit, .panel.fit * { touch-action: none; }   /* 넘길 것이 없으면 어디를 밀어 올려도 닫힌다 */
   .panel-veil { position: fixed; inset: 0; z-index: 39; background: var(--veil); opacity: var(--open); transition: opacity .25s; touch-action: none; }
   .drag .top, .drag .pull svg, .drag .panel-veil { transition: none; }
-  .sec { display: grid; gap: 8px; }
-  .sec > h3 { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+  .sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #adminOnly { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .sec > h3 { font-size: 16px; font-weight: 600; color: var(--ink-2); }
+  .panel .btn.small, .sheet .btn.small { min-height: 52px; font-size: 17px; }
+  .panel .prow { padding: 10px 12px; }
+  .panel .prow .nm { font-size: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel .prow .meta { flex: 0 0 auto; font-size: 15px; }
   .sizer { display: flex; gap: 8px; }
   .sizer button { appearance: none; flex: 1; border: 1.5px solid var(--rule); background: transparent; color: var(--ink-2); border-radius: var(--r-ctrl); min-height: 56px; font-family: var(--font); font-weight: 600; cursor: pointer; line-height: 1; }
-  .sizer button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--paper-sunk); }
-  #themeRow button { font-size: 16px; }
-  .sizer button:nth-of-type(1) { font-size: 14px; }
-  .sizer button:nth-of-type(2) { font-size: 16px; }
-  .sizer button:nth-of-type(3) { font-size: 20px; }
-  .hint { font-size: 12px; line-height: 1.6; color: var(--ink-3); word-break: keep-all; }
+  .sizer button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); background: var(--accent); }
+  .sizer button { font-size: 17px; white-space: nowrap; padding: 0 4px; }
+  #sz1 { font-size: 16px; }
+  #sz2 { font-size: 18px; }
+  #sz3 { font-size: 21px; }
+  .hint { font-size: 15px; line-height: 1.5; color: var(--ink-2); word-break: keep-all; }
   #smBox input {
-    width: 100%; font-size: 15px; font-family: var(--font);
+    width: 100%; font-size: 17px; font-family: var(--font);
     padding: 12px 14px; border-radius: var(--r-ctrl);
     border: 1.5px solid var(--rule); background: var(--paper-2); color: var(--ink);
   }
   #smBox input:focus { border-color: var(--ink); outline: none; }
-  #engRow button { font-size: 15px; }
   .checks { display: grid; gap: 1px; background: var(--rule-soft); border-radius: var(--r-box); overflow: hidden; }
-  .check { display: flex; align-items: center; gap: 8px; background: var(--paper-2); padding: 12px 12px; font-size: 14px; }
-  .check svg { width: 16px; height: 16px; flex: 0 0 auto; }
+  .check { display: flex; align-items: center; gap: 8px; background: var(--paper-2); padding: 12px; font-size: 16px; }
+  .check svg { width: 18px; height: 18px; flex: 0 0 auto; }
   .check .ok { color: var(--live); }
   .check .no { color: var(--warn); }
-  .check .sub2 { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+  .check .sub2 { margin-left: auto; font-size: 14px; color: var(--ink-2); text-align: right; word-break: keep-all; }
 
   :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -492,8 +505,7 @@
   <div class="panel-body">
 
     <div class="sec">
-      <button class="only" id="only" role="switch" aria-checked="false">등록한 사람만 보기<i></i></button>
-      <p class="hint" id="onlyCue"></p>
+      <button class="only" id="only" role="switch" aria-checked="false"><span>등록한 사람만 보기<small id="onlyCue"></small></span><i class="sw"></i></button>
     </div>
     <div class="sec">
       <h3>글씨 크기</h3>
@@ -621,8 +633,8 @@
     </div>
     <input id="sheetName" type="text" maxlength="12" autocomplete="off" placeholder="이름">
     <button class="eyerow" id="sheetEye" aria-pressed="true">
-      <span id="eyeIcon"></span><span id="eyeLabel">자막에 보이기</span>
-      <span class="onoff" id="eyeState">켜짐</span>
+      <span id="eyeIcon"></span><span>자막에 보이기</span>
+      <i class="sw"></i>
     </button>
     <button class="btn small" id="recBtn">목소리 기억시키기</button>
     <div class="rec" id="guide" hidden>
@@ -658,7 +670,7 @@
 (function () {
   "use strict";
 
-  var APP_VERSION = "2026.12.22-12";   // sw.js 의 VERSION 과 같아야 한다
+  var APP_VERSION = "2026.12.23-1";   // sw.js 의 VERSION 과 같아야 한다
   var TONES = ["t1","t2","t3","t4","t5","t6","t7","t8"];
   var PHRASE = "오늘 점심에 뭐 드셨어요? 저는 국수 먹었는데 생각보다 괜찮더라고요.";
   var EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1240,7 +1252,7 @@
     onlyBtn.disabled = !canOnly();
     onlyBtn.setAttribute("aria-checked", String(hush));
     document.getElementById("onlyCue").textContent = canOnly()
-      ? "TV 소리나 다른 사람 말은 한 줄로 접습니다." : "목소리를 기억시킨 사람이 있어야 켤 수 있습니다.";
+      ? "TV나 다른 사람 말은 접습니다" : "목소리를 먼저 기억시켜 주세요";
     chipsEl.textContent = "";
     inRoom().forEach(function (p) {
       if (hush && !hasVoice(p)) return;
@@ -1328,8 +1340,6 @@
     if (!current) return;
     sEye.setAttribute("aria-pressed", String(current.on));
     document.getElementById("eyeIcon").innerHTML = current.on ? EYE : EYE_OFF;
-    document.getElementById("eyeLabel").textContent = current.on ? "자막에 보이기" : "자막에서 숨김";
-    document.getElementById("eyeState").textContent = current.on ? "켜짐" : "꺼짐";
   }
 
   function hideSheet() {
@@ -2032,7 +2042,7 @@
       var meta = document.createElement("span");
       meta.className = "meta" + (hasVoice(p) ? " ok" : "");
       meta.textContent = hasVoice(p)
-        ? "목소리 기억함" + (p.voiceAt ? " · " + dayLabel(p.voiceAt) : "")
+        ? "기억함" + (p.voiceAt ? " · " + dayLabel(p.voiceAt) : "")
         : "목소리 없음";
       row.appendChild(nm); row.appendChild(meta);
       row.addEventListener("click", function () { openPerson(p); });

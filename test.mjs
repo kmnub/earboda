@@ -242,4 +242,8 @@ await T('마우스로 끌고 놓은 것이 누른 것으로 치이지 않는다'
   await drag(195, y, -160); assert.ok(await p.locator('#panel').isHidden()); assert.equal(await p.evaluate(() => loads), 1);
   assert.match(await p.btn(), /정지/);
 });
+await T('좁은 폰과 긴 이름에서도 설정이 옆으로 넘치지 않는다', { people: [{ ...me, spk: ['M'] }, { ...minsu, name: '열두글자나되는아주긴이름', spk: ['A'], voiceAt: 1.7e12 }] }, async p => {
+  await p.setViewportSize({ width: 320, height: 568 }); await p.click('#pull'); await p.ms(350); for (let i = 0; i < 5; i++) await p.click('#verLabel'); await p.ms(300);
+  assert.deepEqual(await p.evaluate(() => { const B = document.querySelector('.panel-body'); return [B.scrollWidth - B.clientWidth, ...[...B.querySelectorAll('button')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)]; }), [0]);
+});
 console.log(`${kind}: ${n} 통과, ${bad} 실패`); await b.close(); process.exit(bad ? 1 : 0);
