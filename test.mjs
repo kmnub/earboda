@@ -101,7 +101,7 @@ await T('조각의 화자가 뒤집혀도 같은 말이 두 번 남지 않는다
   await p.evaluate(() => { say('S1', '안녕하세요 반갑습니다'); say('S2', '아 배고프다 밥 먹자', 1); say('S1', '아 배고프다 밥 먹자'); });
   assert.deepEqual(await p.evaluate(() => utts()), ['나: 안녕하세요 반갑습니다 아 배고프다 밥 먹자']);
   await p.evaluate(() => { say('S1', '또', 1); say('S1', '또 하나', 1); say('S1', '또 하나'); });
-  assert.match((await p.evaluate(() => utts()))[0], /먹자 또 하나$/); assert.equal((await p.evaluate(() => P())).length, 1);
+  assert.match((await p.evaluate(() => utts()))[0], /먹자 또 하나$/); await p.evaluate(() => say('S1', '.')); assert.match((await p.evaluate(() => utts()))[0], /또 하나\.$/); assert.equal((await p.evaluate(() => P())).length, 1);
 });
 await T('끼어든 말은 따로 서고, 끄면 접힌다', { people: [{ ...me, spk: ['M'] }, { ...minsu, spk: ['A'] }] }, async p => {
   assert.deepEqual(await p.evaluate(() => last().sent[0].transcription_config.speaker_diarization_config.speakers.map(s => s.label)), ['나', '민수']);
@@ -245,5 +245,37 @@ await T('마우스로 끌고 놓은 것이 누른 것으로 치이지 않는다'
 await T('좁은 폰과 긴 이름에서도 설정이 옆으로 넘치지 않는다', { people: [{ ...me, spk: ['M'] }, { ...minsu, name: '열두글자나되는아주긴이름', spk: ['A'], voiceAt: 1.7e12 }] }, async p => {
   await p.setViewportSize({ width: 320, height: 568 }); await p.click('#pull'); await p.ms(350); for (let i = 0; i < 5; i++) await p.click('#verLabel'); await p.ms(300);
   assert.deepEqual(await p.evaluate(() => { const B = document.querySelector('.panel-body'); return [B.scrollWidth - B.clientWidth, ...[...B.querySelectorAll('button')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)]; }), [0]);
+});
+const names = p => p.evaluate(() => P().map(x => x.name)), dz = p => p.evaluate(() => last().sent[0].transcription_config.speaker_diarization_config);
+const again = async p => { await p.click('#micBtn'); await p.ms(200); await p.click('#micBtn'); await p.ms(700); };
+const known = { ...me, spk: ['M'] };
+await T('낯선 사람도 다시 연결했을 때 뒤섞이지 않는다', { people: [known] }, async p => {
+  assert.equal((await dz(p)).speaker_sensitivity, .8); assert.ok(!(await dz(p)).prefer_current_speaker);
+  await p.evaluate(() => { say('S1', '안녕하세요 저는 남자입니다'); say('S2', '안녕하세요 저는 여자입니다'); }); assert.deepEqual(await names(p), ['나', '사람 1', '사람 2']);
+  await p.evaluate(() => last().msg({ message: 'SpeakersResult', speakers: [{ label: 'S1', speaker_identifiers: ['남'] }, { label: 'S2', speaker_identifiers: ['여'] }] }));
+  await again(p); assert.deepEqual((await dz(p)).speakers.map(s => s.label + s.speaker_identifiers), ['나M', '사람 1남', '사람 2여']);
+  await p.evaluate(() => { say('사람 2', '저 아까 그 여자예요'); say('S1', '저는 새로 온 사람이에요'); });
+  assert.deepEqual((await p.evaluate(() => utts())).slice(-2), ['사람 2: 저 아까 그 여자예요', '사람 3: 저는 새로 온 사람이에요']);
+  assert.ok(await p.evaluate(() => P().every(x => x.isMe || !(x.spk || []).length)));                                      // 등록한 것으로 치지는 않는다
+  await p.locator('.chip-name').nth(1).click(); await p.fill('#sheetName', '민수'); await p.click('#sheetSave');
+  assert.deepEqual((await p.evaluate(() => P()))[1].spk, ['남']);                                                   // 이름을 지으면 그때 등록된다
+});
+await T('식별자를 못 받고 끊겨도 남의 자리에 앉히지 않는다', { people: [known] }, async p => {
+  await p.evaluate(() => say('S1', '안녕하세요 저는 남자입니다')); await again(p); await p.evaluate(() => say('S1', '안녕하세요 저는 여자입니다'));
+  assert.deepEqual(await p.evaluate(() => utts()), ['사람 1: 안녕하세요 저는 남자입니다', '사람 2: 안녕하세요 저는 여자입니다']);
+});
+await T('말이 쌓이면 5초마다 식별자를 묻는다', { people: [known], audio: 1 }, async p => {
+  const asked = () => p.evaluate(() => last().sent.filter(m => m.message === 'GetSpeakers').length);
+  await p.ms(5000); assert.equal(await asked(), 0); await p.evaluate(() => say('S1', '안녕하세요 반갑습니다')); await p.ms(5500); assert.equal(await asked(), 1); await p.ms(5000); assert.equal(await asked(), 1);
+});
+await T('여러 번 껐다 켜도 자리가 차서 한데 몰리지 않는다', { people: [known] }, async p => {
+  for (let i = 0; i < 9; i++) { await p.evaluate(i => say('S1', i + '번째로 온 사람입니다'), i); await again(p); }
+  assert.ok(!(await names(p)).includes('다른 목소리')); assert.equal(new Set((await p.evaluate(() => utts())).map(u => u.split(':')[0])).size, 9);
+  assert.ok(await p.locator('.chip-name').count() <= 7);
+});
+const ago = h => Date.now() - h * 3600000, str = (n, h, x) => ({ id: 'x' + n, name: '사람 ' + n, tone: 't' + n, on: true, inRoom: true, heard: ['H' + n], heardAt: ago(h), ...x });
+await T('반나절 지난 낯선 사람은 비켜나고, 한 말과 이름 있는 사람은 남는다', { people: [known, str(1, 20), str(2, 20), str(3, 1), minsu], ls: { talk: JSON.stringify({ e: [{ key: 'a', pid: 'x2', text: '어제 한 말', conf: 1, startedAt: ago(20) }] }) } }, async p => {
+  assert.deepEqual(await p.locator('.chip-name').allInnerTexts(), ['나', '사람 3', '민수']); assert.deepEqual(await p.evaluate(() => utts()), ['사람 2: 어제 한 말']);
+  assert.deepEqual((await p.evaluate(() => P())).map(x => x.name + (x.heard || '')), ['나', '사람 2', '사람 3H3', '민수']);
 });
 console.log(`${kind}: ${n} 통과, ${bad} 실패`); await b.close(); process.exit(bad ? 1 : 0);
